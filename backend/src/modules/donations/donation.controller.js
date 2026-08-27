@@ -99,6 +99,18 @@ async function listDonations(req, res, next) {
   }
 }
 
+// Live balance sitting in the actual Malipo account — separate from our
+// own DB's "Total Received" (a sum of SUCCESS donations we recorded).
+// These should normally match, but this is the real source of truth.
+async function getMalipoBalance(req, res, next) {
+  try {
+    const result = await malipo.getBalance();
+    res.json({ success: true, data: result.data });
+  } catch (err) {
+    next(err);
+  }
+}
+
 // Lightweight, unauthenticated — the mobile app polls this to find out
 // when its own donation resolves. Deliberately returns only the status
 // fields, not full donor details, since this endpoint has no auth.
@@ -171,6 +183,7 @@ async function malipoWebhook(req, res) {
 module.exports = {
   createDonation,
   listDonations,
+  getMalipoBalance,
   getDonationStatus,
   updateStatus,
   malipoWebhook,

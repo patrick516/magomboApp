@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+// import 'package:url_launcher/url_launcher.dart';
 import '../config/app_colors.dart';
 import '../models/donation.dart';
 import '../providers/donation_provider.dart';
@@ -11,19 +11,18 @@ import '../providers/donation_provider.dart';
 const double _mobileMoneyLimit = 300000;
 
 const Map<String, String> _methodLogos = {
-  'AIRTEL_MONEY': 'assets/images/airtel_money.png',
+  'AIRTEL': 'assets/images/airtel_money.png',
   'MPAMBA': 'assets/images/tnm_mpamba.png',
 };
 
 const Map<String, String> _methodLabels = {
-  'AIRTEL_MONEY': 'Airtel Money',
+  'AIRTEL': 'Airtel Money',
   'MPAMBA': 'TNM Mpamba',
   'BANK_TRANSFER': 'Bank Transfer',
-  'CARD': 'Card',
 };
 
 const Map<String, String> _phonePrefixes = {
-  'AIRTEL_MONEY': '+2659',
+  'AIRTEL': '+2659',
   'MPAMBA': '+2658',
 };
 
@@ -47,21 +46,17 @@ class _DonationScreenState extends ConsumerState<DonationScreen> {
   final _positionController = TextEditingController();
   final _locationController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _cardNumberController = TextEditingController();
-  final _cardExpiryController = TextEditingController();
-  final _cardCvcController = TextEditingController();
 
   DonationCategory _category = DonationCategory.tithe;
-  String _method = 'AIRTEL_MONEY';
+  String _method = 'AIRTEL';
   bool _isAnonymous = false;
-  bool _saveCard = false;
 
   List<String> get _availableMethods {
     final amount = double.tryParse(_amountController.text) ?? 0;
     if (amount > _mobileMoneyLimit) {
       return ['BANK_TRANSFER'];
     }
-    return ['AIRTEL_MONEY', 'MPAMBA', 'BANK_TRANSFER', 'CARD'];
+    return ['AIRTEL', 'MPAMBA', 'BANK_TRANSFER'];
   }
 
   void _onAmountChanged(String _) {
@@ -85,7 +80,7 @@ class _DonationScreenState extends ConsumerState<DonationScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    await ref.read(donationProvider.notifier).submit(
+        await ref.read(donationProvider.notifier).submit(
           amount: double.parse(_amountController.text),
           category: _category,
           method: _method,
@@ -94,32 +89,27 @@ class _DonationScreenState extends ConsumerState<DonationScreen> {
           donorLastName: _isAnonymous ? null : _lastNameController.text,
           donorPosition: _isAnonymous ? null : _positionController.text,
           donorLocation: _isAnonymous ? null : _locationController.text,
-          phoneNumber: (_method == 'AIRTEL_MONEY' || _method == 'MPAMBA')
-              ? _phoneController.text
+          // Malipo's API expects msisdn without a leading '+' (confirmed
+          // against their real API: "265995049331", not "+265995049331").
+          phoneNumber: (_method == 'AIRTEL' || _method == 'MPAMBA')
+              ? _phoneController.text.replaceFirst('+', '')
               : null,
-          // NOTE: card number/expiry/CVC are intentionally NOT sent anywhere
-          // from here. When Imosys is wired in for real, the hosted checkout
-          // page (opened via url_launcher, same as other methods) should
-          // collect card details directly — not this app, and not our
-          // backend. Handling raw card numbers/CVCs ourselves would put the
-          // app in PCI-DSS scope, which a church giving app should avoid.
+          
         );
 
     final submission = ref.read(donationProvider);
     if (!mounted) return;
 
-    if (submission.state == DonationSubmitState.success) {
-      if (_method == 'BANK_TRANSFER' && submission.bankReference != null) {
-        // Manual/asynchronous — show account details + reference now,
-        // clearly marked as pending, instead of pretending it's done.
-        await _showBankTransferDialog(submission.bankReference!);
-      } else if (submission.checkoutUrl != null) {
-        final uri = Uri.parse(submission.checkoutUrl!);
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      }
+      if (submission.state == DonationSubmitState.success &&
+        _method == 'BANK_TRANSFER' &&
+        submission.bankReference != null) {
+      // Manual/asynchronous — show account details + reference now,
+      // clearly marked as pending, instead of pretending it's done.
+      await _showBankTransferDialog(submission.bankReference!);
     }
+    // Mpamba/Airtel: no separate step needed here — success/failure is
+    // already final by the time submit() returns, since the backend
+    // completes the actual payment synchronously.
   }
 
 Future<void> _copyBankDetails() async {
@@ -192,7 +182,7 @@ Future<void> _copyBankDetails() async {
     );
   }
 
-  @override
+    @override
   void dispose() {
     _amountController.dispose();
     _firstNameController.dispose();
@@ -200,15 +190,14 @@ Future<void> _copyBankDetails() async {
     _positionController.dispose();
     _locationController.dispose();
     _phoneController.dispose();
-    _cardNumberController.dispose();
-    _cardExpiryController.dispose();
-    _cardCvcController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final submission = ref.watch(donationProvider);
+        // awaitingPayment covers both "request sent" and "polling for result" —
+    // the whole wait until the donor confirms on their phone.
     final isBusy = submission.state == DonationSubmitState.submitting ||
         submission.state == DonationSubmitState.awaitingPayment;
     final methods = _availableMethods;
@@ -354,12 +343,20 @@ Future<void> _copyBankDetails() async {
                         )
                       : const Text('Give Now'),
                 ),
-                if (submission.state == DonationSubmitState.success && _method != 'BANK_TRANSFER') ...[
+                               if (submission.state == DonationSubmitState.success && _method != 'BANK_TRANSFER') ...[
                   const SizedBox(height: 16),
                   const Text(
-                    'Thank you! Complete your payment in the window that opened.',
+                    'Thank you! Your gift was received.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.success),
+                  ),
+                ],
+                if (submission.state == DonationSubmitState.stillProcessing) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    submission.errorMessage ?? 'Still processing. Check your giving history in a moment.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ],
               ],
@@ -371,8 +368,8 @@ Future<void> _copyBankDetails() async {
   }
 
   Widget _buildMethodSpecificFields() {
-    switch (_method) {
-      case 'AIRTEL_MONEY':
+   switch (_method) {
+      case 'AIRTEL':
       case 'MPAMBA':
         return TextFormField(
           controller: _phoneController,
@@ -408,71 +405,6 @@ Future<void> _copyBankDetails() async {
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         );
-
-      case 'CARD':
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // NOTE: placeholder UI only — see _submit() for why raw card
-            // details aren't transmitted from this form.
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.amber.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'Card payments are completed securely on the payment provider\'s page after you tap Give Now.',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-            ),
-            TextFormField(
-              controller: _cardNumberController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Card Number',
-                hintText: '1234 5678 9012 3456',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _cardExpiryController,
-                    decoration: const InputDecoration(
-                      labelText: 'Expiry (MM/YY)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _cardCvcController,
-                    keyboardType: TextInputType.number,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'CVC',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Save this card for future giving'),
-              value: _saveCard,
-              onChanged: (value) => setState(() => _saveCard = value ?? false),
-            ),
-          ],
-        );
-
       default:
         return const SizedBox.shrink();
     }

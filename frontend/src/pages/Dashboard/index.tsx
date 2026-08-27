@@ -4,7 +4,14 @@ import { StatsCard } from "@/components/common/StatsCard/index";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, Music2, PlayCircle, HandCoins, Clock } from "lucide-react";
+import {
+  Users,
+  Music2,
+  PlayCircle,
+  HandCoins,
+  Clock,
+  Wallet,
+} from "lucide-react";
 import {
   AreaChart,
   Area,
@@ -19,6 +26,7 @@ import {
   getActivityOverTime,
   getRecentActivity,
 } from "@/api/analytics";
+import { getMalipoBalance } from "@/api/donations";
 import { format, parseISO } from "date-fns";
 
 export default function Dashboard() {
@@ -37,6 +45,13 @@ export default function Dashboard() {
     queryFn: () => getRecentActivity(8),
   });
 
+  const { data: malipoBalance, isLoading: balanceLoading } = useQuery({
+    queryKey: ["donations", "malipo-balance"],
+    queryFn: getMalipoBalance,
+    // Refresh periodically rather than only on page load — this is a
+    // live external balance, not our own static DB total.
+    refetchInterval: 60_000,
+  });
   // const isAnyError = false; // individual query.error can be checked per-section if desired
 
   // Only show skeletons before we have any cached data at all; on revisits,
@@ -90,6 +105,32 @@ export default function Dashboard() {
           </div>
         ) : null}
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Wallet size={16} /> Malipo Account Balance
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {balanceLoading && !malipoBalance ? (
+              <Skeleton className="h-10 w-40" />
+            ) : malipoBalance ? (
+              <div className="flex items-baseline justify-between">
+                <p className="text-2xl font-semibold">
+                  {malipoBalance.currency}{" "}
+                  {malipoBalance.cleared_balance.toLocaleString()}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  As of {malipoBalance.as_of}
+                </p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Could not load balance from Malipo.
+              </p>
+            )}
+          </CardContent>
+        </Card>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2">
             <CardHeader>

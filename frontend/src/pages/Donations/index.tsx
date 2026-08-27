@@ -150,6 +150,7 @@ export default function Donations() {
                   <TableRow>
                     <TableHead>Date</TableHead>
                     <TableHead>Donor</TableHead>
+                    <TableHead>Phone</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead>Method</TableHead>
                     <TableHead>Reference</TableHead>
@@ -173,6 +174,9 @@ export default function Donations() {
                           </div>
                         )}
                       </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {d.donorPhone || "—"}
+                      </TableCell>
                       <TableCell>
                         {categoryLabels[d.category] || d.category}
                       </TableCell>
@@ -187,6 +191,11 @@ export default function Donations() {
                         >
                           {d.status}
                         </Badge>
+                        {d.status === "FAILED" && d.failureReason && (
+                          <div className="text-xs text-muted-foreground mt-1 max-w-[200px]">
+                            {d.failureReason}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-right font-medium">
                         MWK {Number(d.amount).toLocaleString()}

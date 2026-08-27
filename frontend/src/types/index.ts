@@ -53,7 +53,9 @@ export interface Donation {
   donorLastName: string | null;
   donorPosition: string | null;
   donorLocation: string | null;
+  donorPhone: string | null;
   deviceId: string | null;
+  failureReason: string | null;
   createdAt: string;
 }
 

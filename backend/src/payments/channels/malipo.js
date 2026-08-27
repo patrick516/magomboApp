@@ -60,4 +60,15 @@ async function enquireTransaction({ orderId }) {
   return response.data;
 }
 
-module.exports = { requestPayment, enquireTransaction };
+async function getBalance() {
+  const response = await axios.get(`${BASE_URL}/account/balance`, {
+    headers: {
+      "x-api-key": apiKeyFor(),
+      "x-app-id": APP_ID,
+    },
+    timeout: 15000,
+  });
+  return response.data; // { status, data: { account_number, account_name, currency, cleared_balance, as_of } }
+}
+
+module.exports = { requestPayment, enquireTransaction, getBalance };

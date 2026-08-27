@@ -36,7 +36,8 @@ class Donation {
   final String? donorFirstName;
   final String? donorLastName;
   final String? donorPosition;
-  final String? donorLocation;
+   final String? donorLocation;
+  final String? donorPhone;
   final String? deviceId;
   final String createdAt;
   final bool synced;
@@ -53,6 +54,7 @@ class Donation {
     this.donorLastName,
     this.donorPosition,
     this.donorLocation,
+    this.donorPhone,
     this.deviceId,
     required this.createdAt,
     this.synced = false,
@@ -71,6 +73,7 @@ class Donation {
         'donor_last_name': donorLastName,
         'donor_position': donorPosition,
         'donor_location': donorLocation,
+        'donor_phone': donorPhone,
         'device_id': deviceId,
         'created_at': createdAt,
         'synced': synced ? 1 : 0,
@@ -88,11 +91,11 @@ class Donation {
         donorLastName: map['donor_last_name'] as String?,
         donorPosition: map['donor_position'] as String?,
         donorLocation: map['donor_location'] as String?,
+        donorPhone: map['donor_phone'] as String?,
         deviceId: map['device_id'] as String?,
         createdAt: map['created_at'] as String,
         synced: (map['synced'] as int) == 1,
       );
-
   // --- REST API (matches Prisma enum strings exactly) ---
   Map<String, dynamic> toJson() => {
         'amount': amount,
@@ -104,6 +107,9 @@ class Donation {
         'donorLastName': isAnonymous ? null : donorLastName,
         'donorPosition': isAnonymous ? null : donorPosition,
         'donorLocation': isAnonymous ? null : donorLocation,
+        // Phone is NOT redacted for anonymous gifts — the backend needs it
+        // to actually process the Mpamba/Airtel charge.
+        'donorPhone': donorPhone,
         'deviceId': deviceId,
       };
 
@@ -121,6 +127,7 @@ class Donation {
         donorLastName: json['donorLastName'] as String?,
         donorPosition: json['donorPosition'] as String?,
         donorLocation: json['donorLocation'] as String?,
+        donorPhone: json['donorPhone'] as String?,
         deviceId: json['deviceId'] as String?,
         createdAt: json['createdAt'] as String,
         synced: true,
