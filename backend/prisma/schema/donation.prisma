@@ -21,12 +21,16 @@ model Donation {
   status    DonationStatus   @default(PENDING)
   reference String?
 
-  isAnonymous    Boolean @default(false) @map("is_anonymous")
-  donorFirstName String? @map("donor_first_name")
-  donorLastName  String? @map("donor_last_name")
-  donorPosition  String? @map("donor_position")
-  donorLocation  String? @map("donor_location")
-  deviceId       String? @map("device_id")
+  isAnonymous           Boolean @default(false) @map("is_anonymous")
+  donorFirstName        String? @map("donor_first_name")
+  donorLastName         String? @map("donor_last_name")
+  donorPosition         String? @map("donor_position")
+  donorLocation         String? @map("donor_location")
+  donorPhone            String? @map("donor_phone")
+  deviceId              String? @map("device_id")
+  failureReason         String? @map("failure_reason")
+  providerTransactionId String? @map("provider_transaction_id")
+  customerReference     String? @map("customer_reference")
 
   createdAt DateTime @default(now()) @map("created_at")
 
