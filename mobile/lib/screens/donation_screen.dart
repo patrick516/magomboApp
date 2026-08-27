@@ -45,7 +45,7 @@ class _DonationScreenState extends ConsumerState<DonationScreen> {
   final _lastNameController = TextEditingController();
   final _positionController = TextEditingController();
   final _locationController = TextEditingController();
-  final _phoneController = TextEditingController();
+  final _phoneController = TextEditingController(text: _phonePrefixes['AIRTEL']);
 
   DonationCategory _category = DonationCategory.tithe;
   String _method = 'AIRTEL';
