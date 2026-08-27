@@ -23,7 +23,6 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.398.0",
     "@aws-sdk/s3-request-presigner": "^3.398.0",
-    "@imosys-mw/alondapay-sdk": "^0.1.0",
     "@prisma/client": "^5.22.0",
     "axios": "^1.13.2",
     "backblaze-b2": "^1.7.1",
