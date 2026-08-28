@@ -1,6 +1,8 @@
 const donationService = require("./donation.service");
 const malipo = require("../../payments/channels/malipo");
 
+const MIN_MOBILE_MONEY_AMOUNT = 50; // Empirically observed — Malipo doesn't document this explicitly.
+
 async function createDonation(req, res, next) {
   try {
     const {
@@ -27,6 +29,15 @@ async function createDonation(req, res, next) {
       return res.status(400).json({
         success: false,
         message: "donorPhone is required for mobile money payments",
+      });
+    }
+    if (
+      (method === "MPAMBA" || method === "AIRTEL") &&
+      Number(amount) < MIN_MOBILE_MONEY_AMOUNT
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Minimum amount for mobile money is MWK ${MIN_MOBILE_MONEY_AMOUNT}`,
       });
     }
 
@@ -57,12 +68,10 @@ async function createDonation(req, res, next) {
           donation.id,
           {
             providerTransactionId: result.keys.transaction_id,
-            customerReference: null, // not present on the initial collect response — arrives later via webhook
+            customerReference: null,
           },
         );
 
-        // Payment is NOT resolved yet — the donor still needs to confirm on
-        // their phone. Malipo's webhook will flip this to SUCCESS/FAILED.
         return res.status(202).json({
           success: true,
           awaitingConfirmation: true,
@@ -83,7 +92,6 @@ async function createDonation(req, res, next) {
       }
     }
 
-    // Non-mobile-money methods (BANK_TRANSFER): unchanged, just persisted.
     res.status(201).json({ success: true, data: donation });
   } catch (err) {
     next(err);
@@ -92,28 +100,42 @@ async function createDonation(req, res, next) {
 
 async function listDonations(req, res, next) {
   try {
-    const donations = await donationService.listDonations();
-    res.json({ success: true, data: donations });
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
+    const result = await donationService.listDonations({ page, limit });
+    res.json({
+      success: true,
+      data: result.donations,
+      meta: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+    });
   } catch (err) {
     next(err);
   }
 }
 
-// Live balance sitting in the actual Malipo account — separate from our
-// own DB's "Total Received" (a sum of SUCCESS donations we recorded).
-// These should normally match, but this is the real source of truth.
 async function getMalipoBalance(req, res, next) {
   try {
-    const result = await malipo.getBalance();
-    res.json({ success: true, data: result.data });
+    const [collection, disbursement] = await Promise.all([
+      malipo.getCollectionBalance(),
+      malipo.getDisbursementBalance(),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        collection: collection.data,
+        disbursement: disbursement.data,
+      },
+    });
   } catch (err) {
     next(err);
   }
 }
 
-// Lightweight, unauthenticated — the mobile app polls this to find out
-// when its own donation resolves. Deliberately returns only the status
-// fields, not full donor details, since this endpoint has no auth.
 async function getDonationStatus(req, res, next) {
   try {
     const donation = await donationService.getDonationById(req.params.id);
@@ -148,10 +170,9 @@ async function updateStatus(req, res, next) {
     next(err);
   }
 }
+
 async function malipoWebhook(req, res) {
   try {
-    // v2 field names: merchant_txn_id (not merchant_trx_id), customer_ref
-    // (not customer_reference). This is OUR order_id, i.e. donation.id.
     const { status, merchant_txn_id, customer_ref, transaction_id } = req.body;
 
     if (!merchant_txn_id || !["Completed", "Failed"].includes(status)) {

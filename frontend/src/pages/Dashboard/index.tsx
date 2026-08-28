@@ -104,33 +104,61 @@ export default function Dashboard() {
             />
           </div>
         ) : null}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Wallet size={16} /> Collection Balance
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {balanceLoading && !malipoBalance ? (
+                <Skeleton className="h-10 w-40" />
+              ) : malipoBalance ? (
+                <div className="flex items-baseline justify-between">
+                  <p className="text-2xl font-semibold">
+                    {malipoBalance.collection.currency}{" "}
+                    {malipoBalance.collection.cleared_balance.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    As of {malipoBalance.collection.as_of}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Could not load balance from Malipo.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Wallet size={16} /> Malipo Account Balance
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {balanceLoading && !malipoBalance ? (
-              <Skeleton className="h-10 w-40" />
-            ) : malipoBalance ? (
-              <div className="flex items-baseline justify-between">
-                <p className="text-2xl font-semibold">
-                  {malipoBalance.currency}{" "}
-                  {malipoBalance.cleared_balance.toLocaleString()}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Wallet size={16} /> Disbursement Balance
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {balanceLoading && !malipoBalance ? (
+                <Skeleton className="h-10 w-40" />
+              ) : malipoBalance ? (
+                <div className="flex items-baseline justify-between">
+                  <p className="text-2xl font-semibold">
+                    {malipoBalance.disbursement.currency}{" "}
+                    {malipoBalance.disbursement.cleared_balance.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    As of {malipoBalance.disbursement.as_of}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Could not load balance from Malipo.
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  As of {malipoBalance.as_of}
-                </p>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Could not load balance from Malipo.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+              )}
+            </CardContent>
+          </Card>
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <Card className="lg:col-span-2">
             <CardHeader>

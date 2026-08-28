@@ -1,5 +1,6 @@
 // src/pages/Donations/index.tsx
 
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Topbar } from "@/components/Layout/Topbar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,10 +25,13 @@ import {
 import {
   HandCoins,
   TrendingUp,
+  XCircle,
   Hash,
   MoreVertical,
   Check,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { getDonations, updateDonationStatus } from "@/api/donations";
@@ -54,38 +58,49 @@ function donorLabel(d: Donation): string {
   return name || "—";
 }
 
+const PAGE_SIZE = 20;
+
 export default function Donations() {
   const queryClient = useQueryClient();
+  const [page, setPage] = useState(1);
 
-  const {
-    data: donations = [],
-    isLoading,
-    // isFetching,
-    error,
-  } = useQuery({
-    queryKey: ["donations"],
-    queryFn: getDonations,
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["donations", page],
+    queryFn: () => getDonations(page, PAGE_SIZE),
   });
+
+  const donations = data?.donations ?? [];
+  const meta = data?.meta;
 
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: DonationStatus }) =>
       updateDonationStatus(id, status),
     onSuccess: (updated) => {
-      queryClient.setQueryData<Donation[]>(["donations"], (prev) =>
-        prev ? prev.map((d) => (d.id === updated.id ? updated : d)) : prev,
+      queryClient.setQueryData<typeof data>(["donations", page], (prev) =>
+        prev
+          ? {
+              ...prev,
+              donations: prev.donations.map((d) =>
+                d.id === updated.id ? updated : d,
+              ),
+            }
+          : prev,
       );
     },
   });
 
-  const successfulDonations = donations.filter((d) => d.status === "SUCCESS");
-  const totalAmount = successfulDonations.reduce(
+  // These stats reflect only the CURRENT PAGE, since pagination means we
+  // no longer have every donation loaded at once. For true totals across
+  // all pages, the backend's /analytics/overview endpoint (used on the
+  // Dashboard) is the source of truth — this page's cards are a quick
+  // glance at what's visible right now.
+  const successfulOnPage = donations.filter((d) => d.status === "SUCCESS");
+  const failedOnPage = donations.filter((d) => d.status === "FAILED");
+  const totalAmountOnPage = successfulOnPage.reduce(
     (sum, d) => sum + Number(d.amount),
     0,
   );
 
-  // Only show the full-page skeleton on the very first load (no cached data yet).
-  // On every subsequent visit, cached data renders instantly while isFetching
-  // quietly refreshes it in the background.
   const showInitialSkeleton = isLoading && donations.length === 0;
 
   return (
@@ -104,28 +119,34 @@ export default function Donations() {
         )}
 
         {showInitialSkeleton ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {Array.from({ length: 3 }).map((_, i) => (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-28 rounded-xl" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <StatsCard
-              label="Total Received"
-              value={`MWK ${totalAmount.toLocaleString()}`}
+              label="Received (this page)"
+              value={`MWK ${totalAmountOnPage.toLocaleString()}`}
               icon={HandCoins}
               accentColor="text-accent"
             />
             <StatsCard
-              label="Successful Donations"
-              value={successfulDonations.length}
+              label="Successful (this page)"
+              value={successfulOnPage.length}
               icon={TrendingUp}
               accentColor="text-success"
             />
             <StatsCard
+              label="Failed (this page)"
+              value={failedOnPage.length}
+              icon={XCircle}
+              accentColor="text-destructive"
+            />
+            <StatsCard
               label="Total Records"
-              value={donations.length}
+              value={meta?.total ?? 0}
               icon={Hash}
               accentColor="text-primary"
             />
@@ -145,109 +166,139 @@ export default function Donations() {
                 No donations recorded yet.
               </p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Donor</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Method</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="w-10"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {donations.map((d) => (
-                    <TableRow key={d.id}>
-                      <TableCell className="text-muted-foreground">
-                        {format(parseISO(d.createdAt), "PP")}
-                      </TableCell>
-                      <TableCell>
-                        <div>{donorLabel(d)}</div>
-                        {!d.isAnonymous && d.donorPosition && (
-                          <div className="text-xs text-muted-foreground">
-                            {d.donorPosition}
-                            {d.donorLocation ? ` · ${d.donorLocation}` : ""}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {d.donorPhone || "—"}
-                      </TableCell>
-                      <TableCell>
-                        {categoryLabels[d.category] || d.category}
-                      </TableCell>
-                      <TableCell>{d.method}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {d.reference || "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={statusStyles[d.status]}
-                        >
-                          {d.status}
-                        </Badge>
-                        {d.status === "FAILED" && d.failureReason && (
-                          <div className="text-xs text-muted-foreground mt-1 max-w-[200px]">
-                            {d.failureReason}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        MWK {Number(d.amount).toLocaleString()}
-                      </TableCell>
-                      <TableCell>
-                        {d.status === "PENDING" && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                disabled={
-                                  statusMutation.isPending &&
-                                  statusMutation.variables?.id === d.id
-                                }
-                              >
-                                <MoreVertical size={16} />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  statusMutation.mutate({
-                                    id: d.id,
-                                    status: "SUCCESS",
-                                  })
-                                }
-                                className="text-success"
-                              >
-                                <Check size={14} className="mr-2" />
-                                Mark as Received
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  statusMutation.mutate({
-                                    id: d.id,
-                                    status: "FAILED",
-                                  })
-                                }
-                                className="text-destructive"
-                              >
-                                <X size={14} className="mr-2" />
-                                Mark as Failed
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </TableCell>
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Donor</TableHead>
+                      <TableHead>Phone</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead>Reference</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="w-10"></TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {donations.map((d) => (
+                      <TableRow key={d.id}>
+                        <TableCell className="text-muted-foreground">
+                          {format(parseISO(d.createdAt), "PP")}
+                        </TableCell>
+                        <TableCell>
+                          <div>{donorLabel(d)}</div>
+                          {!d.isAnonymous && d.donorPosition && (
+                            <div className="text-xs text-muted-foreground">
+                              {d.donorPosition}
+                              {d.donorLocation ? ` · ${d.donorLocation}` : ""}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {d.donorPhone || "—"}
+                        </TableCell>
+                        <TableCell>
+                          {categoryLabels[d.category] || d.category}
+                        </TableCell>
+                        <TableCell>{d.method}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {d.reference || "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={statusStyles[d.status]}
+                          >
+                            {d.status}
+                          </Badge>
+                          {d.status === "FAILED" && d.failureReason && (
+                            <div className="text-xs text-muted-foreground mt-1 max-w-[200px]">
+                              {d.failureReason}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          MWK {Number(d.amount).toLocaleString()}
+                        </TableCell>
+                        <TableCell>
+                          {d.status === "PENDING" && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  disabled={
+                                    statusMutation.isPending &&
+                                    statusMutation.variables?.id === d.id
+                                  }
+                                >
+                                  <MoreVertical size={16} />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    statusMutation.mutate({
+                                      id: d.id,
+                                      status: "SUCCESS",
+                                    })
+                                  }
+                                  className="text-success"
+                                >
+                                  <Check size={14} className="mr-2" />
+                                  Mark as Received
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() =>
+                                    statusMutation.mutate({
+                                      id: d.id,
+                                      status: "FAILED",
+                                    })
+                                  }
+                                  className="text-destructive"
+                                >
+                                  <X size={14} className="mr-2" />
+                                  Mark as Failed
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {meta && meta.totalPages > 1 && (
+                  <div className="flex items-center justify-between px-4 py-3 border-t">
+                    <p className="text-sm text-muted-foreground">
+                      Page {meta.page} of {meta.totalPages} ({meta.total} total)
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        disabled={page <= 1}
+                      >
+                        <ChevronLeft size={16} className="mr-1" /> Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setPage((p) => Math.min(meta.totalPages, p + 1))
+                        }
+                        disabled={page >= meta.totalPages}
+                      >
+                        Next <ChevronRight size={16} className="ml-1" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>

@@ -152,10 +152,12 @@ class DonationNotifier extends Notifier<DonationSubmission> {
             ? null
             : (resolved.failureReason ?? 'Payment was not completed. Please try again.'),
       );
-    } catch (e) {
+       } catch (e) {
       state = state.copyWith(
         state: DonationSubmitState.failure,
-        errorMessage: e.toString(),
+        // Exception.toString() prefixes "Exception: " — strip it so the
+        // donor sees a clean message instead of Dart's debug formatting.
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
       );
     }
   }

@@ -10,6 +10,11 @@ import '../providers/donation_provider.dart';
 // TNM Mpamba — this is a placeholder threshold, not a verified figure.
 const double _mobileMoneyLimit = 300000;
 
+// Empirically observed minimum for Malipo mobile money collections — not
+// officially documented by Malipo, but confirmed by testing (amounts
+// below this were rejected).
+const double _minMobileMoneyAmount = 50;
+
 const Map<String, String> _methodLogos = {
   'AIRTEL': 'assets/images/airtel_money.png',
   'MPAMBA': 'assets/images/tnm_mpamba.png',
@@ -225,7 +230,6 @@ Future<void> _copyBankDetails() async {
                       style: const TextStyle(color: AppColors.error),
                     ),
                   ),
-
                 TextFormField(
                   controller: _amountController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -236,7 +240,12 @@ Future<void> _copyBankDetails() async {
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) return 'Enter an amount';
-                    if (double.tryParse(value) == null) return 'Enter a valid number';
+                    final amount = double.tryParse(value);
+                    if (amount == null) return 'Enter a valid number';
+                    if ((_method == 'AIRTEL' || _method == 'MPAMBA') &&
+                        amount < _minMobileMoneyAmount) {
+                      return 'Minimum for mobile money is MWK ${_minMobileMoneyAmount.toInt()}';
+                    }
                     return null;
                   },
                 ),

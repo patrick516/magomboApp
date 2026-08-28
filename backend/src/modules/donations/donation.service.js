@@ -31,12 +31,37 @@ async function createDonation({
   });
 }
 
-async function listDonations() {
-  return prisma.donation.findMany({ orderBy: { createdAt: "desc" } });
+async function listDonations({ page = 1, limit = 20 } = {}) {
+  const skip = (page - 1) * limit;
+  const [donations, total] = await Promise.all([
+    prisma.donation.findMany({
+      orderBy: { createdAt: "desc" },
+      skip,
+      take: limit,
+    }),
+    prisma.donation.count(),
+  ]);
+  return {
+    donations,
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
 }
 
 async function getDonationById(id) {
   return prisma.donation.findUnique({ where: { id } });
+}
+
+async function getStalePendingDonations(staleAfterMs) {
+  return prisma.donation.findMany({
+    where: {
+      status: "PENDING",
+      method: { in: ["MPAMBA", "AIRTEL"] },
+      createdAt: { lt: new Date(Date.now() - staleAfterMs) },
+    },
+  });
 }
 
 async function updateStatus(id, status, failureReason) {
@@ -59,9 +84,9 @@ async function attachProviderTransaction(
   });
 }
 
-// Only resolves a donation from the webhook if it's still PENDING — makes
-// the callback idempotent and stops a replayed/forged webhook from
-// re-triggering an already-resolved donation.
+// Only resolves a donation if it's still PENDING — makes both the webhook
+// AND the reconciliation sweep idempotent, so neither can double-resolve
+// or clobber a status the other already set.
 async function resolveFromWebhook(id, { status, failureReason }) {
   return prisma.donation.updateMany({
     where: { id, status: "PENDING" },
@@ -73,6 +98,7 @@ module.exports = {
   createDonation,
   listDonations,
   getDonationById,
+  getStalePendingDonations,
   updateStatus,
   attachProviderTransaction,
   resolveFromWebhook,

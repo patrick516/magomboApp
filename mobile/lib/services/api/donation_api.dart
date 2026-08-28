@@ -45,7 +45,7 @@ class DonationApi {
         success: response.data['success'] as bool? ?? true,
         message: response.data['message'] as String?,
       );
-    } on DioException catch (e) {
+        } on DioException catch (e) {
       // A 502 from a failed Mpamba/Airtel attempt still carries the saved
       // donation record — surface it instead of just rethrowing.
       final data = e.response?.data;
@@ -55,6 +55,11 @@ class DonationApi {
           success: false,
           message: data['message'] as String? ?? 'Payment failed',
         );
+      }
+      // Validation errors (e.g. amount below minimum) fail BEFORE a
+      // donation is ever created — no 'data' to return, just a message.
+      if (data != null && data['message'] != null) {
+        throw Exception(data['message'] as String);
       }
       rethrow;
     }

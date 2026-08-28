@@ -10,6 +10,9 @@ const preacherRoutes = require("./src/modules/preachers/preacher.routes");
 const sermonRoutes = require("./src/modules/sermons/sermon.routes");
 const preachingRoutes = require("./src/modules/preachings/preaching.routes");
 const donationRoutes = require("./src/modules/donations/donation.routes");
+const {
+  reconcileStalePendingDonations,
+} = require("./src/payments/channels/reconciliation");
 const analyticsRoutes = require("./src/modules/analytics/analytics.routes");
 const authRoutes = require("./src/modules/auth/auth.routes");
 const liveSessionRoutes = require("./src/modules/live-sessions/live-session.routes");
@@ -85,6 +88,15 @@ process.on("SIGINT", gracefulShutdown);
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/health`);
+
+  // Sweep for donations stuck PENDING (e.g. donor abandoned the USSD
+  // prompt, or Malipo's webhook never arrived) every 2 minutes.
+  const RECONCILE_INTERVAL_MS = 2 * 60 * 1000;
+  setInterval(() => {
+    reconcileStalePendingDonations().catch((err) =>
+      console.error("[reconciliation] Sweep failed:", err.message),
+    );
+  }, RECONCILE_INTERVAL_MS);
 });
 
 module.exports = app;
