@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class ApiService {
@@ -14,7 +15,25 @@ class ApiService {
     );
 
     _dio.interceptors.add(
-      LogInterceptor(requestBody: true, responseBody: true),
+      LogInterceptor(
+        requestBody: true,
+        responseBody: true,
+        // The start-live response carries the RTMPS stream key — it must
+        // never land in a log line, even on the pastor's own device.
+        logPrint: (object) {
+          final redacted = object
+              .toString()
+              .replaceAllMapped(
+                RegExp(r'"rtmpStreamKey"\s*:\s*"[^"]*"'),
+                (_) => '"rtmpStreamKey":"***"',
+              )
+              .replaceAll(
+                RegExp(r'rtmps?://[^\s"<>]+'),
+                'rtmp://***',
+              );
+          debugPrint(redacted);
+        },
+      ),
     );
   }
 

@@ -44,8 +44,16 @@ class PastorLiveNotifier extends Notifier<LiveSession?> {
   @override
   LiveSession? build() => null;
 
-  Future<void> goLive({required String preacherId, required String title}) async {
-    final session = await _api.startLiveSession(preacherId: preacherId, title: title);
+  Future<void> goLive({
+    required String preacherId,
+    required String title,
+    String? facebookVideoUrl,
+  }) async {
+    final session = await _api.startLiveSession(
+      preacherId: preacherId,
+      title: title,
+      facebookVideoUrl: facebookVideoUrl,
+    );
     state = session;
   }
 

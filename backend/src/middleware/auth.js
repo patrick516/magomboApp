@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const prisma = require('../lib/prisma');
 
 function authenticateAdmin(req, res, next) {
   try {
@@ -17,4 +18,59 @@ function authenticateAdmin(req, res, next) {
   }
 }
 
-module.exports = { authenticateAdmin };
+// Any app install identifies itself with x-device-id (DeviceService).
+// Used for member-facing reads: proves the caller is the app, not an
+// anonymous script. The device id is not a secret credential — the
+// write routes below carry the real check.
+function requireDevice(req, res, next) {
+  const deviceId = req.header('x-device-id');
+  if (!deviceId) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+  req.deviceId = deviceId;
+  next();
+}
+
+// Pastor (or admin) only. Two accepted identities:
+//  - Admin JWT (web dashboard) — req.admin set.
+//  - x-device-id matching an APPROVED preacher profile. The device link
+//    is established by the existing PIN claim/registration flow, so only
+//    a device that registered or claimed the profile may start/end live.
+async function requirePastorOrAdmin(req, res, next) {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  if (token) {
+    try {
+      req.admin = jwt.verify(token, process.env.JWT_SECRET);
+      return next();
+    } catch (error) {
+      if (error.name === 'TokenExpiredError') {
+        return res.status(401).json({ success: false, message: 'Token expired' });
+      }
+      return res.status(401).json({ success: false, message: 'Invalid token' });
+    }
+  }
+
+  const deviceId = req.header('x-device-id');
+  if (!deviceId) {
+    return res.status(401).json({ success: false, message: 'Authentication required' });
+  }
+
+  try {
+    const preacher = await prisma.preacher.findFirst({
+      where: { deviceId, status: 'APPROVED' },
+      select: { id: true, name: true, status: true },
+    });
+    if (!preacher) {
+      return res.status(403).json({
+        success: false,
+        message: 'A claimed, approved preacher profile is required to go live',
+      });
+    }
+    req.preacher = preacher;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { authenticateAdmin, requireDevice, requirePastorOrAdmin };

@@ -1,0 +1,9 @@
+// Generic settings store. Values written here may be secrets —
+// encrypt before storing (see stream-settings.service.js).
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}

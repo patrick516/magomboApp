@@ -16,6 +16,7 @@ class GoLiveSetupScreen extends ConsumerStatefulWidget {
 
 class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
   final _titleController = TextEditingController();
+  final _facebookLinkController = TextEditingController();
   bool _starting = false;
   String? _error;
 
@@ -39,6 +40,9 @@ class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
       await ref.read(pastorLiveProvider.notifier).goLive(
             preacherId: preacher.id,
             title: _titleController.text.trim(),
+            facebookVideoUrl: _facebookLinkController.text.trim().isEmpty
+                ? null
+                : _facebookLinkController.text.trim(),
           );
       if (mounted) {
         Navigator.pushReplacement(
@@ -57,6 +61,7 @@ class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
   @override
   void dispose() {
     _titleController.dispose();
+    _facebookLinkController.dispose();
     super.dispose();
   }
 
@@ -89,6 +94,22 @@ class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
             const SizedBox(height: 8),
             const Text(
               'Members will see this appear as "Live Now" the moment you go live.',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _facebookLinkController,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Facebook live video link (optional)',
+                hintText: 'Paste it after you start the Facebook live',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Start your Facebook live first, then paste the video link here. '
+              'Members tap the Live Now banner to watch it.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 24),

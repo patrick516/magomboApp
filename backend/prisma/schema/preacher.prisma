@@ -10,6 +10,7 @@ model Preacher {
   name      String
   position  String?
   status    PreacherStatus @default(PENDING)
+  pinHash   String?        @map("pin_hash")
   createdAt DateTime       @default(now()) @map("created_at")
 
   sermons       Sermon[]

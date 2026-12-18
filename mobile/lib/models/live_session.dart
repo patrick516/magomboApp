@@ -1,5 +1,3 @@
-// lib/models/live_session.dart
-
 class LiveSession {
   final String id;
   final String preacherId;
@@ -7,7 +5,11 @@ class LiveSession {
   final String? preacherPosition;
   final String title;
   final String status; // 'LIVE' | 'ENDED'
-  final String? streamUrl;
+  final String? facebookVideoUrl; // public watch link the pastor pastes — safe for members
+  // RTMPS ingest creds — ONLY ever present in the pastor's own start
+  // response (feature flag on). Never in /current, never persisted.
+  final String? rtmpServerUrl;
+  final String? rtmpStreamKey;
   final String startedAt;
   final String? endedAt;
 
@@ -18,7 +20,9 @@ class LiveSession {
     this.preacherPosition,
     required this.title,
     required this.status,
-    this.streamUrl,
+    this.facebookVideoUrl,
+    this.rtmpServerUrl,
+    this.rtmpStreamKey,
     required this.startedAt,
     this.endedAt,
   });
@@ -30,7 +34,9 @@ class LiveSession {
         preacherPosition: json['preacher']?['position'] as String?,
         title: json['title'] as String,
         status: json['status'] as String,
-        streamUrl: json['streamUrl'] as String?,
+        facebookVideoUrl: json['facebookVideoUrl'] as String?,
+        rtmpServerUrl: json['rtmpServerUrl'] as String?,
+        rtmpStreamKey: json['rtmpStreamKey'] as String?,
         startedAt: json['startedAt'] as String,
         endedAt: json['endedAt'] as String?,
       );

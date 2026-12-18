@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>The church goes live from this phone — video is streamed to the church's Facebook Page.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Audio is streamed together with the live video to the church's Facebook Page.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

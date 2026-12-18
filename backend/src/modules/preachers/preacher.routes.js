@@ -5,7 +5,9 @@ const { authenticateAdmin } = require("../../middleware/auth");
 
 // Public
 router.get("/", preacherController.listPreachers);
+router.get("/search", preacherController.searchPreachers);
 router.post("/", preacherController.registerPreacher);
+router.post("/:id/claim", preacherController.claimPreacher);
 
 router.get(
   "/admin/all",

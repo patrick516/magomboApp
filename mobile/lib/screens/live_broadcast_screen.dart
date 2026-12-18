@@ -1,10 +1,17 @@
 // lib/screens/live_broadcast_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rtmp_streaming/rtmp_streaming.dart';
 import '../config/app_colors.dart';
+import '../models/live_session.dart';
 import '../providers/live_session_provider.dart';
+import '../services/broadcast_stream_manager.dart';
 
+/// Shown to the pastor while their session is LIVE.
+/// LIVE_BROADCAST_ENABLED=true (+ settings configured): camera preview and
+/// RTMPS push to Facebook. Otherwise: Stage 1 status screen with End Live.
 class LiveBroadcastScreen extends ConsumerStatefulWidget {
   const LiveBroadcastScreen({super.key});
 
@@ -13,11 +20,29 @@ class LiveBroadcastScreen extends ConsumerStatefulWidget {
 }
 
 class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
+  BroadcastStreamManager? _manager;
   bool _ending = false;
+  late final bool _flagOn = dotenv.env['LIVE_BROADCAST_ENABLED'] == 'true';
+
+  @override
+  void initState() {
+    super.initState();
+    final session = ref.read(pastorLiveProvider);
+    final creds = session?.rtmpServerUrl != null && session?.rtmpStreamKey != null;
+    if (_flagOn && creds) {
+      final manager = BroadcastStreamManager();
+      _manager = manager;
+      manager.start(
+        serverUrl: session!.rtmpServerUrl!,
+        streamKey: session.rtmpStreamKey!,
+      );
+    }
+  }
 
   Future<void> _endLive() async {
     setState(() => _ending = true);
     try {
+      await _manager?.shutdown();
       await ref.read(pastorLiveProvider.notifier).endLive();
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -31,8 +56,15 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
   }
 
   @override
+  void dispose() {
+    _manager?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final session = ref.watch(pastorLiveProvider);
+    final manager = _manager;
 
     return PopScope(
       canPop: false, // avoid accidentally leaving a live session running
@@ -57,33 +89,17 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: 220,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2B2B2B),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.videocam_outlined, color: Colors.white54, size: 32),
-                      SizedBox(height: 8),
-                      Text(
-                        'Camera preview will appear here\nonce Facebook streaming is connected',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              if (manager == null) ..._statusPreview(session) else _broadcastPreview(manager),
               const SizedBox(height: 16),
               Text(
                 session?.title ?? 'Live session',
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary),
               ),
-              const SizedBox(height: 24),
+              if (manager != null) ...[
+                const SizedBox(height: 12),
+                _qualityRow(manager),
+              ],
+              const Spacer(),
               ElevatedButton.icon(
                 onPressed: _ending ? null : _endLive,
                 icon: _ending
@@ -103,6 +119,107 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  List<Widget> _statusPreview(LiveSession? session) {
+    final notConfigured = _flagOn && session?.rtmpServerUrl == null;
+    return [
+      Container(
+        height: 180,
+        decoration: BoxDecoration(
+          color: const Color(0xFF2B2B2B),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              notConfigured
+                  ? 'Live streaming is not configured yet.\nAsk the admin to save the Facebook stream settings.'
+                  : 'You are live.\nMembers can see the Live Now banner.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          ),
+        ),
+      ),
+      if (session?.facebookVideoUrl == null) ...[
+        const SizedBox(height: 8),
+        const Text(
+          'No Facebook video link yet — members will see "link coming".',
+          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        ),
+      ],
+    ];
+  }
+
+  Widget _broadcastPreview(BroadcastStreamManager manager) {
+    return ListenableBuilder(
+      listenable: manager,
+      builder: (context, _) {
+        final controller = manager.controller;
+        final ready = controller != null && controller.value.isInitialized == true;
+        return Column(
+          children: [
+            Container(
+              height: 240,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2B2B2B),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ready
+                    ? CameraPreview(controller)
+                    : const Center(
+                        child: CircularProgressIndicator(color: Colors.white54),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _statusLine(manager),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _statusLine(BroadcastStreamManager manager) {
+    final (color, text) = switch (manager.phase) {
+      BroadcastPhase.initializing => (Colors.white54, manager.statusMessage ?? 'Starting…'),
+      BroadcastPhase.live => (AppColors.success, 'LIVE · ${manager.quality}'),
+      BroadcastPhase.reconnecting => (Colors.amber, manager.statusMessage ?? 'Reconnecting…'),
+      BroadcastPhase.error => (AppColors.error, manager.statusMessage ?? 'Streaming error'),
+    };
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+    );
+  }
+
+  Widget _qualityRow(BroadcastStreamManager manager) {
+    return ListenableBuilder(
+      listenable: manager,
+      builder: (context, _) {
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Text('Quality:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const SizedBox(width: 8),
+            for (final q in const ['360p', '480p'])
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(q),
+                  selected: manager.quality == q,
+                  onSelected: (_) => manager.setQuality(q),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
