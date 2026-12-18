@@ -23,6 +23,11 @@ function project(row, select) {
 }
 
 const prismaStub = {
+  setting: {
+    // No playback/push settings configured in these tests.
+    findUnique: async () => null,
+    upsert: async (args) => ({ key: args.where.key, value: args.update.value ?? args.create.value }),
+  },
   preacher: {
     findFirst: async (args) => {
       state.calls.preacherFindFirst = args;

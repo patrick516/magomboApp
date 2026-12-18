@@ -6,6 +6,8 @@ const prisma = require("../../lib/prisma");
 // JWT_SECRET so it works out of the box; set the dedicated var in prod).
 const SERVER_URL_KEY = "facebook_server_url";
 const STREAM_KEY_KEY = "facebook_stream_key";
+// Public HLS address members pull — not a secret, stored in plain text.
+const PLAYBACK_URL_KEY = "playback_url";
 
 function encryptionKey() {
   const secret =
@@ -41,8 +43,10 @@ function decrypt(payload) {
   ]).toString("utf8");
 }
 
-// Admin writes both values; the key is encrypted before it touches the DB.
-async function updateFacebookSettings({ serverUrl, streamKey }) {
+// Admin writes the values; the key is encrypted before it touches the DB.
+// streamKey may be empty (e.g. a local MediaMTX path with no secret);
+// playbackUrl is the member-facing HLS URL and is optional.
+async function updateFacebookSettings({ serverUrl, streamKey, playbackUrl = null }) {
   await prisma.setting.upsert({
     where: { key: SERVER_URL_KEY },
     update: { value: serverUrl },
@@ -53,19 +57,36 @@ async function updateFacebookSettings({ serverUrl, streamKey }) {
     update: { value: encrypt(streamKey) },
     create: { key: STREAM_KEY_KEY, value: encrypt(streamKey) },
   });
-  return { serverUrl, streamKeyMasked: maskStreamKey(streamKey) };
+  await prisma.setting.upsert({
+    where: { key: PLAYBACK_URL_KEY },
+    update: { value: playbackUrl || "" },
+    create: { key: PLAYBACK_URL_KEY, value: playbackUrl || "" },
+  });
+  return {
+    serverUrl,
+    streamKeyMasked: maskStreamKey(streamKey),
+    playbackUrl: playbackUrl || null,
+  };
+}
+
+// Public playback address for member-facing session responses.
+async function getPlaybackUrl() {
+  const row = await prisma.setting.findUnique({ where: { key: PLAYBACK_URL_KEY } });
+  return row && row.value ? row.value : null;
 }
 
 // Admin read: key comes back masked, never decrypted to the client.
 async function getFacebookSettingsMasked() {
-  const [urlRow, keyRow] = await Promise.all([
+  const [urlRow, keyRow, playbackRow] = await Promise.all([
     prisma.setting.findUnique({ where: { key: SERVER_URL_KEY } }),
     prisma.setting.findUnique({ where: { key: STREAM_KEY_KEY } }),
+    prisma.setting.findUnique({ where: { key: PLAYBACK_URL_KEY } }),
   ]);
   if (!urlRow && !keyRow) return null;
   return {
     serverUrl: urlRow?.value ?? null,
     streamKeyMasked: keyRow ? maskKey(keyRow.value) : null,
+    playbackUrl: playbackRow?.value || null,
   };
 }
 
@@ -92,6 +113,7 @@ function maskKey(encryptedValue) {
 }
 
 function maskStreamKey(key) {
+  if (!key) return "";
   if (key.length <= 4) return "••••";
   return `${"•".repeat(Math.min(key.length - 4, 12))}${key.slice(-4)}`;
 }
@@ -100,5 +122,6 @@ module.exports = {
   updateFacebookSettings,
   getFacebookSettingsMasked,
   getFacebookSettingsForStarter,
+  getPlaybackUrl,
   maskStreamKey,
 };

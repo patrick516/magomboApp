@@ -222,3 +222,46 @@ test('service select for /current never asks the DB for secret-like fields', asy
     assert.ok(!(forbidden in select), `${forbidden} in member select`);
   }
 });
+
+test('PUT settings accepts an empty streamKey (local media server, no secret)', async () => {
+  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { serverUrl: 'rtmp://63.186.175.123:1935/live', streamKey: '' },
+  });
+  assert.equal(status, 200);
+  assert.ok(text.includes('"streamKeyMasked":""'), 'empty mask expected');
+});
+
+test('playbackUrl round-trips: saved by admin, masked GET, exposed to members', async () => {
+  const playback = 'http://63.186.175.123:8888/live/index.m3u8';
+  const put = await req('/api/live-sessions/settings/facebook', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { serverUrl: 'rtmp://63.186.175.123:1935/live', streamKey: '', playbackUrl: playback },
+  });
+  assert.equal(put.status, 200);
+
+  const get = await req('/api/live-sessions/settings/facebook', { headers: adminAuth() });
+  assert.equal(get.body.data.playbackUrl, playback);
+
+  process.env.LIVE_BROADCAST_ENABLED = 'true';
+  state.current = {
+    id: 's1', preacherId: 'preacher-1', title: 'Sermon', status: 'LIVE',
+    facebookVideoUrl: null, startedAt: 'x', endedAt: null,
+    preacher: { id: 'preacher-1', name: 'Rev. Test', position: null },
+  };
+  const member = await req('/api/live-sessions/current', { headers: DEVICE });
+  assert.equal(member.body.data.playbackUrl, playback, 'member response must carry playbackUrl');
+  assert.ok(!member.text.includes('rtmpStreamKey') && !member.text.includes('rtmpServerUrl'));
+});
+
+test('PUT settings rejects a non-http playbackUrl without echoing the key', async () => {
+  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { serverUrl: 'rtmp://x:1935/live', streamKey: SECRET_KEY, playbackUrl: 'javascript:alert(1)' },
+  });
+  assert.equal(status, 400);
+  assert.ok(!text.includes(SECRET_KEY), 'key echoed in error message');
+});

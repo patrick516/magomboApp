@@ -6,6 +6,8 @@ class LiveSession {
   final String title;
   final String status; // 'LIVE' | 'ENDED'
   final String? facebookVideoUrl; // public watch link the pastor pastes — safe for members
+  // Public HLS address for the in-app player (self-hosted media server).
+  final String? playbackUrl;
   // RTMPS ingest creds — ONLY ever present in the pastor's own start
   // response (feature flag on). Never in /current, never persisted.
   final String? rtmpServerUrl;
@@ -21,6 +23,7 @@ class LiveSession {
     required this.title,
     required this.status,
     this.facebookVideoUrl,
+    this.playbackUrl,
     this.rtmpServerUrl,
     this.rtmpStreamKey,
     required this.startedAt,
@@ -35,6 +38,7 @@ class LiveSession {
         title: json['title'] as String,
         status: json['status'] as String,
         facebookVideoUrl: json['facebookVideoUrl'] as String?,
+        playbackUrl: json['playbackUrl'] as String?,
         rtmpServerUrl: json['rtmpServerUrl'] as String?,
         rtmpStreamKey: json['rtmpStreamKey'] as String?,
         startedAt: json['startedAt'] as String,

@@ -2,20 +2,32 @@ const liveSessionService = require('./live-session.service');
 const streamSettingsService = require('./stream-settings.service');
 
 // Admin only (authenticateAdmin on the route). Validation messages must
-// never echo the stream key back, even on a bad request.
+// never echo the stream key back, even on a bad request. streamKey may be
+// empty (local media server without a secret); playbackUrl is the public
+// HLS address members use to watch inside the app.
 async function updateFacebookSettings(req, res, next) {
   try {
-    const { serverUrl, streamKey } = req.body;
-    if (typeof serverUrl !== 'string' || typeof streamKey !== 'string' ||
-        !serverUrl.trim() || !streamKey.trim()) {
-      return res.status(400).json({ success: false, message: 'serverUrl and streamKey are required' });
+    const { serverUrl, streamKey, playbackUrl } = req.body;
+    if (typeof serverUrl !== 'string' || !serverUrl.trim()) {
+      return res.status(400).json({ success: false, message: 'serverUrl is required' });
+    }
+    if (streamKey != null && typeof streamKey !== 'string') {
+      return res.status(400).json({ success: false, message: 'streamKey must be a string' });
+    }
+    if (playbackUrl != null && typeof playbackUrl !== 'string') {
+      return res.status(400).json({ success: false, message: 'playbackUrl must be a string' });
     }
     if (!/^rtmps?:\/\//i.test(serverUrl.trim())) {
       return res.status(400).json({ success: false, message: 'serverUrl must start with rtmp:// or rtmps://' });
     }
+    const playback = (playbackUrl || '').trim();
+    if (playback && !/^https?:\/\//i.test(playback)) {
+      return res.status(400).json({ success: false, message: 'playbackUrl must start with http:// or https://' });
+    }
     const data = await streamSettingsService.updateFacebookSettings({
       serverUrl: serverUrl.trim(),
-      streamKey: streamKey.trim(),
+      streamKey: (streamKey || '').trim(),
+      playbackUrl: playback || null,
     });
     res.json({ success: true, data });
   } catch (err) { next(err); }

@@ -35,9 +35,12 @@ class BroadcastStreamManager extends ChangeNotifier {
   int get _height => quality == '360p' ? 360 : 480;
 
   // Facebook convention: Server URL ends with '/', stream key is appended.
-  String get _fullUrl => _serverUrl.endsWith('/')
-      ? '$_serverUrl$_streamKey'
-      : '$_serverUrl/$_streamKey';
+  // No key (local media server): use the server URL as-is, no trailing '/'.
+  String get _fullUrl {
+    final base = _serverUrl.trim();
+    if (_streamKey.isEmpty) return base.replaceAll(RegExp(r'/+$'), '');
+    return base.endsWith('/') ? '$base$_streamKey' : '$base/$_streamKey';
+  }
 
   Future<void> start({
     required String serverUrl,

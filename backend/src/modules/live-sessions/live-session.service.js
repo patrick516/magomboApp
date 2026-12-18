@@ -44,17 +44,21 @@ async function startLiveSession({ preacherId, title, facebookVideoUrl = null }) 
   // credentials ONLY to the caller — the pastor/admin who just started
   // this session. They are never stored on the session row, never in
   // SAFE_SELECT, and therefore never reachable from /current.
+  // playbackUrl is public (the member-facing HLS address), so it rides
+  // on every response.
+  const playbackUrl = await streamSettingsService.getPlaybackUrl();
+  const withPlayback = { ...session, playbackUrl };
   if (process.env.LIVE_BROADCAST_ENABLED === "true") {
     const settings = await streamSettingsService.getFacebookSettingsForStarter();
     if (settings) {
       return {
-        ...session,
+        ...withPlayback,
         rtmpServerUrl: settings.serverUrl,
         rtmpStreamKey: settings.streamKey,
       };
     }
   }
-  return session;
+  return withPlayback;
 }
 
 // preacherId set  -> a pastor may only end their own session.
@@ -77,11 +81,15 @@ async function endLiveSession(id, { preacherId } = {}) {
 // the only thing ever serialized here — no stream-key-like field may be
 // added to it (see live-session.routes.test.js).
 async function getCurrentLiveSession() {
-  return prisma.liveSession.findFirst({
+  const session = await prisma.liveSession.findFirst({
     where: { status: "LIVE" },
     select: SAFE_SELECT,
     orderBy: { startedAt: "desc" },
   });
+  if (!session) return null;
+  // Public HLS address for the in-app player — never a secret.
+  const playbackUrl = await streamSettingsService.getPlaybackUrl();
+  return { ...session, playbackUrl };
 }
 
 module.exports = { startLiveSession, endLiveSession, getCurrentLiveSession };
