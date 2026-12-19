@@ -84,42 +84,106 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
           ),
           automaticallyImplyLeading: false,
         ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (manager == null) ..._statusPreview(session) else _broadcastPreview(manager),
-              const SizedBox(height: 16),
-              Text(
-                session?.title ?? 'Live session',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary),
-              ),
-              if (manager != null) ...[
-                const SizedBox(height: 12),
-                _qualityRow(manager),
-              ],
-              const Spacer(),
-              ElevatedButton.icon(
-                onPressed: _ending ? null : _endLive,
-                icon: _ending
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.stop_circle_outlined),
-                label: Text(_ending ? 'Ending...' : 'End Live'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+        body: manager == null
+            ? SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ..._statusPreview(session),
+                      const SizedBox(height: 16),
+                      Text(
+                        session?.title ?? 'Live session',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.primary),
+                      ),
+                      const Spacer(),
+                      _endLiveButton(),
+                    ],
+                  ),
                 ),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  const ColoredBox(color: Color(0xFF2B2B2B)),
+                  ListenableBuilder(
+                    listenable: manager,
+                    builder: (context, _) {
+                      final controller = manager.controller;
+                      final ready = controller != null && controller.value.isInitialized == true;
+                      if (!ready) {
+                        return const Center(
+                          child: CircularProgressIndicator(color: Colors.white54),
+                        );
+                      }
+                      return CameraPreview(controller);
+                    },
+                  ),
+                  // Scrim so the controls stay readable over any scene.
+                  const IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.transparent,
+                            Color(0xB3000000),
+                          ],
+                          stops: [0.0, 0.5, 1.0],
+                        ),
+                      ),
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                  SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Spacer(),
+                          _statusLine(manager),
+                          const SizedBox(height: 10),
+                          Text(
+                            session?.title ?? 'Live session',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          _qualityRow(manager),
+                          const SizedBox(height: 16),
+                          _endLiveButton(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
       ),
+    );
+  }
+
+  Widget _endLiveButton() {
+    return ElevatedButton.icon(
+      onPressed: _ending ? null : _endLive,
+      icon: _ending
+          ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            )
+          : const Icon(Icons.stop_circle_outlined),
+      label: Text(_ending ? 'Ending...' : 'End Live'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.error,
+        padding: const EdgeInsets.symmetric(vertical: 16),
       ),
     );
   }
@@ -156,37 +220,6 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
     ];
   }
 
-  Widget _broadcastPreview(BroadcastStreamManager manager) {
-    return ListenableBuilder(
-      listenable: manager,
-      builder: (context, _) {
-        final controller = manager.controller;
-        final ready = controller != null && controller.value.isInitialized == true;
-        return Column(
-          children: [
-            Container(
-              height: 240,
-              decoration: BoxDecoration(
-                color: const Color(0xFF2B2B2B),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: ready
-                    ? CameraPreview(controller)
-                    : const Center(
-                        child: CircularProgressIndicator(color: Colors.white54),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            _statusLine(manager),
-          ],
-        );
-      },
-    );
-  }
-
   Widget _statusLine(BroadcastStreamManager manager) {
     final (color, text) = switch (manager.phase) {
       BroadcastPhase.initializing => (Colors.white54, manager.statusMessage ?? 'Starting…'),
@@ -208,7 +241,7 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text('Quality:', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            const Text('Quality:', style: TextStyle(fontSize: 12, color: Colors.white70)),
             const SizedBox(width: 8),
             for (final q in const ['360p', '480p'])
               Padding(
