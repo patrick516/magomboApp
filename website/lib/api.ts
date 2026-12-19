@@ -1,8 +1,11 @@
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001/api";
 
+// Change the download link by editing .env.local (or the Vercel env var) —
+// no code changes needed. The fallback keeps the site working if unset.
 export const APP_DOWNLOAD_URL =
-  "https://drive.proton.me/urls/KFNKWZK97W#2XHbgvCIOOBw";
+  process.env.NEXT_PUBLIC_APP_DOWNLOAD_URL ||
+  "https://drive.proton.me/urls/CPV9BFMJC0#pFfB6HHhFWRl";
 
 export const FACEBOOK_URL = "https://www.facebook.com/MagomboNewJerusalem/";
 
