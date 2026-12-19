@@ -8,7 +8,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 
 // ---- prisma stub, installed before any app module is required ----
-const state = { preacher: null, current: null, sessions: {}, calls: {} };
+const state = { preacher: null, current: null, sessions: {}, calls: {}, endedSessions: [], recordings: [], playbackDown: false };
 
 function project(row, select) {
   if (row == null || !select) return row;
@@ -56,7 +56,26 @@ const prismaStub = {
       state.calls.currentFindFirst = args;
       return project(state.current, args.select);
     },
+    findMany: async (args) => {
+      state.calls.sessionsFindMany = args;
+      return state.endedSessions ?? [];
+    },
   },
+};
+
+// ---- MediaMTX playback stub (:9996) — only the /list call is faked ----
+const realFetch = global.fetch;
+global.fetch = (url, opts) => {
+  if (String(url).includes('9996/list')) {
+    if (state.playbackDown) return Promise.reject(new Error('ECONNREFUSED'));
+    return Promise.resolve(
+      new Response(JSON.stringify(state.recordings), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  }
+  return realFetch(url, opts);
 };
 
 const prismaPath = require.resolve('../../lib/prisma');
@@ -88,6 +107,9 @@ beforeEach(() => {
   state.current = null;
   state.sessions = {};
   state.calls = {};
+  state.endedSessions = [];
+  state.recordings = [];
+  state.playbackDown = false;
 });
 
 async function get(path, headers = {}) {
@@ -205,4 +227,49 @@ test('end: an admin can end anyone\'s session', async () => {
 test('end: unknown session id is a 404', async () => {
   const { status } = await post('/api/live-sessions/nope/end', { headers: adminToken() });
   assert.equal(status, 404);
+});
+
+test('recordings: rejects callers with no device identity', async () => {
+  const { status } = await get('/api/live-sessions/recordings');
+  assert.equal(status, 401);
+});
+
+test('recordings: playback server down -> empty list, not a 500', async () => {
+  state.playbackDown = true;
+  const { status, body } = await get('/api/live-sessions/recordings', DEVICE);
+  assert.equal(status, 200);
+  assert.deepEqual(body.data, []);
+});
+
+test('recordings: rewrites loopback URLs to the public base and titles from nearest session', async () => {
+  process.env.MEDIA_PLAYBACK_PUBLIC_URL = 'http://63.186.175.123:9996';
+  state.recordings = [
+    {
+      start: '2026-12-19T06:06:23.444643Z',
+      duration: 7.963,
+      url: 'http://127.0.0.1:9996/get?duration=7.963&path=live&start=2026-12-19T06%3A06%3A23.444643Z',
+    },
+    {
+      start: '2026-12-18T09:00:00.000Z',
+      duration: 3600,
+      url: 'http://127.0.0.1:9996/get?duration=3600&path=live&start=2026-12-18T09%3A00%3A00.000Z',
+    },
+  ];
+  state.endedSessions = [
+    { title: 'Sunday Service', startedAt: '2026-12-18T09:01:00.000Z', preacher: { name: 'Rev. Test' } },
+  ];
+
+  const { status, body } = await get('/api/live-sessions/recordings', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.length, 2);
+  // newest first
+  assert.equal(body.data[0].start, '2026-12-19T06:06:23.444643Z');
+  // loopback host replaced with the public base, path+query preserved
+  assert.ok(body.data[0].videoUrl.startsWith('http://63.186.175.123:9996/get?'), body.data[0].videoUrl);
+  assert.ok(!JSON.stringify(body.data).includes('127.0.0.1'));
+  // no matching session -> no title; matching one gets title + preacher
+  assert.equal(body.data[0].title, null);
+  assert.equal(body.data[1].title, 'Sunday Service');
+  assert.equal(body.data[1].preacherName, 'Rev. Test');
+  delete process.env.MEDIA_PLAYBACK_PUBLIC_URL;
 });

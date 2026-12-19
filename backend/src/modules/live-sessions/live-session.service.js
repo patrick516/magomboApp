@@ -92,4 +92,74 @@ async function getCurrentLiveSession() {
   return { ...session, playbackUrl };
 }
 
-module.exports = { startLiveSession, endLiveSession, getCurrentLiveSession };
+// Recordings are stored on disk by the media server (MediaMTX playback
+// API on :9996). This asks it for the list server-side and rewrites the
+// loopback URLs it returns (127.0.0.1) into the public address phones
+// can reach. Playback server down -> empty list, never a 500.
+const PLAYBACK_TIMEOUT_MS = 3000;
+const SESSION_MATCH_WINDOW_MS = 15 * 60 * 1000; // nearest session ±15 min
+
+async function listRecordings() {
+  const base = (process.env.MEDIA_PLAYBACK_PUBLIC_URL || "http://127.0.0.1:9996").replace(/\/+$/, "");
+  let items = [];
+  try {
+    const res = await fetch(`http://127.0.0.1:9996/list?path=live`, {
+      signal: AbortSignal.timeout(PLAYBACK_TIMEOUT_MS),
+    });
+    if (res.ok) items = await res.json();
+  } catch (_) {
+    return []; // playback server offline or unreachable
+  }
+  if (!Array.isArray(items) || items.length === 0) return [];
+
+  // Titles/preachers come from the nearest ended live session, if any.
+  let sessions = [];
+  try {
+    sessions = await prisma.liveSession.findMany({
+      where: { status: "ENDED" },
+      orderBy: { startedAt: "desc" },
+      take: 30,
+      select: {
+        title: true,
+        startedAt: true,
+        preacher: { select: { name: true } },
+      },
+    });
+  } catch (_) {
+    sessions = [];
+  }
+
+  const recordings = items.map((item) => {
+    const startMs = new Date(item.start).getTime();
+    let best = null;
+    let bestDiff = Infinity;
+    for (const s of sessions) {
+      const diff = Math.abs(new Date(s.startedAt).getTime() - startMs);
+      if (diff <= SESSION_MATCH_WINDOW_MS && diff < bestDiff) {
+        best = s;
+        bestDiff = diff;
+      }
+    }
+    // Rebuild the URL on the public base: MediaMTX returns loopback hosts.
+    let videoUrl = "";
+    try {
+      const u = new URL(item.url);
+      videoUrl = `${base}${u.pathname}${u.search}`;
+    } catch (_) {
+      videoUrl = "";
+    }
+    return {
+      id: item.start,
+      title: best?.title ?? null,
+      preacherName: best?.preacher?.name ?? null,
+      start: item.start,
+      durationSeconds: typeof item.duration === "number" ? item.duration : 0,
+      videoUrl,
+    };
+  });
+
+  recordings.sort((a, b) => (a.start < b.start ? 1 : -1)); // newest first
+  return recordings;
+}
+
+module.exports = { startLiveSession, endLiveSession, getCurrentLiveSession, listRecordings };

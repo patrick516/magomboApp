@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/live_session.dart';
+import '../models/live_recording.dart';
 import '../services/api/live_session_api.dart';
 
 /// Member-facing: polls the backend for whether anyone is currently live.
@@ -36,6 +37,13 @@ final currentLiveSessionProvider =
     AsyncNotifierProvider<CurrentLiveSessionNotifier, LiveSession?>(
   CurrentLiveSessionNotifier.new,
 );
+
+/// Past service recordings (MediaMTX playback list), newest first.
+/// Refreshed on each screen open — recordings only change when a
+/// service ends, so no polling needed.
+final pastRecordingsProvider = FutureProvider<List<LiveRecording>>((ref) {
+  return LiveSessionApi().getRecordings();
+});
 
 /// Pastor-facing: start/end their own live session.
 class PastorLiveNotifier extends Notifier<LiveSession?> {

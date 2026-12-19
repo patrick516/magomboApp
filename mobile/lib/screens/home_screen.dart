@@ -15,6 +15,7 @@ import 'coming_soon_screen.dart';
 import 'sermons_theme_list_screen.dart';
 import 'go_live_setup_screen.dart';
 import 'live_viewer_screen.dart';
+import 'past_services_screen.dart';
 import 'announcements_screen.dart';
 import 'small_groups_screen.dart';
 import 'prayer_request_screen.dart';
@@ -143,6 +144,7 @@ class HomeScreen extends ConsumerWidget {
               if (isPastor) ...[
                 if (selectedPreacher != null) _StatsRow(preacherId: selectedPreacher.id),
                 const SizedBox(height: 16),
+                const _PastServicesBanner(),
                 Row(
                   children: [
                     Expanded(
@@ -223,6 +225,7 @@ class HomeScreen extends ConsumerWidget {
 
               if (!isPastor) ...[
                 const _LiveNowBanner(),
+                const _PastServicesBanner(),
                 Row(
                   children: [
                     Expanded(
@@ -392,11 +395,66 @@ class _LiveNowBanner extends ConsumerWidget {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
+class _PastServicesBanner extends StatelessWidget {
+  const _PastServicesBanner();
 
   @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PastServicesScreen()),
+          ),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFD8D3C4)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.video_library_outlined,
+                    color: AppColors.primary, size: 22),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Watch Past Services',
+                        style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary),
+                      ),
+                      Text(
+                        'Replay recorded services anytime',
+                        style: TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right,
+                    color: AppColors.textSecondary, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  const _SectionLabel(this.text);  @override
   Widget build(BuildContext context) {
     return Text(
       text,

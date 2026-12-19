@@ -9,6 +9,7 @@ const { authenticateAdmin, requireDevice, requirePastorOrAdmin } = require('../.
 router.put('/settings/facebook', authenticateAdmin, liveSessionController.updateFacebookSettings);
 router.get('/settings/facebook', authenticateAdmin, liveSessionController.getFacebookSettings);
 router.get('/current', requireDevice, liveSessionController.getCurrentLiveSession);
+router.get('/recordings', requireDevice, liveSessionController.listRecordings);
 router.post('/', requirePastorOrAdmin, liveSessionController.startLiveSession);
 router.post('/:id/end', requirePastorOrAdmin, liveSessionController.endLiveSession);
 

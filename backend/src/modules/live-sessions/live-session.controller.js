@@ -79,10 +79,18 @@ async function getCurrentLiveSession(req, res, next) {
   } catch (err) { next(err); }
 }
 
+async function listRecordings(req, res, next) {
+  try {
+    const recordings = await liveSessionService.listRecordings();
+    res.json({ success: true, data: recordings });
+  } catch (err) { next(err); }
+}
+
 module.exports = {
   startLiveSession,
   endLiveSession,
   getCurrentLiveSession,
+  listRecordings,
   updateFacebookSettings,
   getFacebookSettings,
 };
