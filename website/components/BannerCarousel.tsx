@@ -88,13 +88,33 @@ export default function BannerCarousel() {
         >
           {slide.image ? (
             <>
+              {/* Blurred fill behind the sharp image so portrait flyers
+                  are never letterboxed on a flat color. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={slide.image}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-50"
+              />
+              {/* Whole image, fully visible on wide screens (portrait
+                  flyers fit by height and hug the right edge). */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={slide.image}
                 alt={slide.title}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-y-0 right-0 hidden h-full w-auto max-w-[48%] object-contain py-8 pr-6 lg:block"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#0F1D36]/85 via-[#1B2A4A]/60 to-[#1B2A4A]/30" />
+              {/* Mobile/tablet keep the full-bleed crop — phone viewports
+                  are portrait, so the flyer already fits almost exactly. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={slide.image}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 h-full w-full object-cover lg:hidden"
+              />
+              <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(15,29,54,0.95)_0%,rgba(15,29,54,0.75)_35%,rgba(15,29,54,0.35)_55%,rgba(15,29,54,0)_75%)]" />
             </>
           ) : (
             <div
@@ -105,7 +125,7 @@ export default function BannerCarousel() {
 
           <div className="relative z-10 flex h-full items-center">
             <div className="mx-auto w-full max-w-6xl px-6">
-              <div className="max-w-2xl">
+              <div className="max-w-xl 2xl:max-w-2xl">
                 <p className="mb-3 text-sm font-semibold uppercase tracking-[0.3em] text-[#C9A24B]">
                   New Jerusalem Temple
                 </p>
