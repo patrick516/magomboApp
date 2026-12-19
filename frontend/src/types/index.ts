@@ -126,3 +126,20 @@ export interface DeviceStats {
     totalPages: number;
   };
 }
+
+export interface SiteBanner {
+  id: string;
+  imageUrl: string;
+  title: string | null;
+  sortOrder: number;
+  active?: boolean;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  eventDate: string | null;
+  createdAt: string;
+  preacher?: { id: string; name: string; position: string | null } | null;
+}

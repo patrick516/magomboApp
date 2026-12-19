@@ -1,0 +1,10 @@
+model SiteBanner {
+  id        String   @id @default(uuid())
+  imageUrl  String   @map("image_url")
+  title     String?
+  sortOrder Int      @default(0) @map("sort_order")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("site_banners")
+}

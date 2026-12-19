@@ -20,6 +20,7 @@ const announcementRoutes = require("./src/modules/announcements/announcement.rou
 const prayerRequestRoutes = require("./src/modules/prayer-requests/prayer-request.routes");
 const testimonyRoutes = require("./src/modules/testimonies/testimony.routes");
 const smallGroupRoutes = require("./src/modules/small-groups/small-group.routes");
+const siteBannerRoutes = require("./src/modules/site-banners/site-banner.routes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -32,7 +33,12 @@ app.use(
       "http://localhost:3000",
       "http://localhost:3001",
       "https://magombo-app.vercel.app",
-      ...(process.env.CORS_ORIGIN ? [process.env.CORS_ORIGIN] : []),
+      // CORS_ORIGIN may hold several origins, comma-separated
+      ...(process.env.CORS_ORIGIN
+        ? process.env.CORS_ORIGIN.split(",")
+            .map((o) => o.trim())
+            .filter(Boolean)
+        : []),
     ],
     credentials: true,
   }),
@@ -73,6 +79,7 @@ app.use("/api/announcements", announcementRoutes);
 app.use("/api/prayer-requests", prayerRequestRoutes);
 app.use("/api/testimonies", testimonyRoutes);
 app.use("/api/small-groups", smallGroupRoutes);
+app.use("/api/website/banners", siteBannerRoutes);
 
 app.get("/health", (req, res) => {
   res.json({
