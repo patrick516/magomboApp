@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { Topbar } from "@/components/Layout/Topbar";
 import { StatsCard } from "@/components/common/StatsCard/index";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -30,6 +31,7 @@ import { getMalipoBalance } from "@/api/donations";
 import { format, parseISO } from "date-fns";
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const { data: overview, isLoading: overviewLoading } = useQuery({
     queryKey: ["analytics", "overview"],
     queryFn: getOverview,
@@ -59,6 +61,8 @@ export default function Dashboard() {
   const showOverviewSkeleton = overviewLoading && !overview;
   const showActivitySkeleton = activityLoading && activity.length === 0;
   const showRecentSkeleton = recentLoading && recent.length === 0;
+  const cardClickable =
+    "cursor-pointer transition-all hover:shadow-md hover:border-accent/60 active:scale-[0.99]";
 
   return (
     <div>
@@ -77,35 +81,43 @@ export default function Dashboard() {
               value={overview.preachers.approved}
               icon={Users}
               accentColor="text-primary"
+              onClick={() => navigate("/approvals?tab=APPROVED")}
             />
             <StatsCard
               label="Pending Approvals"
               value={overview.preachers.pending}
               icon={Users}
               accentColor="text-accent"
+              onClick={() => navigate("/approvals?tab=PENDING")}
             />
             <StatsCard
               label="Total Sermons"
               value={overview.sermons.total}
               icon={Music2}
               accentColor="text-primary"
+              onClick={() => navigate("/sermons")}
             />
             <StatsCard
               label="Total Plays"
               value={overview.engagement.totalPlays}
               icon={PlayCircle}
               accentColor="text-success"
+              onClick={() => navigate("/sermons")}
             />
             <StatsCard
               label="Donations Received"
               value={`MWK ${overview.donations.totalAmount.toLocaleString()}`}
               icon={HandCoins}
               accentColor="text-accent"
+              onClick={() => navigate("/donations")}
             />
           </div>
         ) : null}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card>
+          <Card
+            className={cardClickable}
+            onClick={() => navigate("/donations")}
+          >
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <Wallet size={16} /> Collection Balance
@@ -132,7 +144,10 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card
+            className={cardClickable}
+            onClick={() => navigate("/donations")}
+          >
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <Wallet size={16} /> Disbursement Balance
@@ -160,7 +175,10 @@ export default function Dashboard() {
           </Card>
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <Card className="lg:col-span-2">
+          <Card
+            className={`lg:col-span-2 ${cardClickable}`}
+            onClick={() => navigate("/sermons")}
+          >
             <CardHeader>
               <CardTitle className="text-base">
                 Activity — Last 30 Days
@@ -263,7 +281,8 @@ export default function Dashboard() {
                 recent.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between border-b pb-2 last:border-0"
+                    onClick={() => navigate("/sermons")}
+                    className={`flex items-center justify-between border-b pb-2 last:border-0 ${cardClickable}`}
                   >
                     <div>
                       <p className="text-sm font-medium">{item.theme}</p>

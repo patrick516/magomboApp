@@ -6,6 +6,7 @@ interface StatsCardProps {
   value: string | number;
   icon: LucideIcon;
   accentColor?: string;
+  onClick?: () => void;
 }
 
 export function StatsCard({
@@ -13,9 +14,29 @@ export function StatsCard({
   value,
   icon: Icon,
   accentColor = "text-primary",
+  onClick,
 }: StatsCardProps) {
   return (
-    <Card>
+    <Card
+      onClick={onClick}
+      className={
+        onClick
+          ? "cursor-pointer transition-all hover:shadow-md hover:border-accent/60 active:scale-[0.99]"
+          : undefined
+      }
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+    >
       <CardContent className="p-6 flex items-center justify-between">
         <div>
           <p className="text-sm text-muted-foreground">{label}</p>

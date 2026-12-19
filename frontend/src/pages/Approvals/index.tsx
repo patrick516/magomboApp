@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Topbar } from "@/components/Layout/Topbar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -43,7 +44,17 @@ type FilterTab = "ALL" | PreacherStatus;
 
 export default function Approvals() {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<FilterTab>("PENDING");
+  // Dashboard cards deep-link here with ?tab=APPROVED / ?tab=PENDING.
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const [filter, setFilter] = useState<FilterTab>(() =>
+    tabParam === "APPROVED" ||
+    tabParam === "REJECTED" ||
+    tabParam === "ALL" ||
+    tabParam === "PENDING"
+      ? tabParam
+      : "PENDING",
+  );
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
