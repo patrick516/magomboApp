@@ -97,23 +97,18 @@ export default function BannerCarousel() {
                 aria-hidden="true"
                 className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl brightness-50"
               />
-              {/* Whole image, fully visible on wide screens (portrait
-                  flyers fit by height and hug the right edge). */}
+              {/* Whole image, fully visible at every screen size:
+                  portrait flyers fit by height and hug the right edge;
+                  max-w keeps landscape photos from crowding the text. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={slide.image}
                 alt={slide.title}
-                className="absolute inset-y-0 right-0 hidden h-full w-auto max-w-[48%] object-contain py-8 pr-6 lg:block"
+                className="absolute inset-y-0 right-0 h-full w-auto max-w-full object-contain py-6 pr-4 sm:py-8 sm:pr-6 lg:max-w-[48%]"
               />
-              {/* Mobile/tablet keep the full-bleed crop — phone viewports
-                  are portrait, so the flyer already fits almost exactly. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={slide.image}
-                alt=""
-                aria-hidden="true"
-                className="absolute inset-0 h-full w-full object-cover lg:hidden"
-              />
+              {/* Mobile/tablet text sits over the whole flyer, so add a
+                  flat scrim there to keep the headline readable. */}
+              <div className="absolute inset-0 bg-[#0F1D36]/40 lg:hidden" />
               <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(15,29,54,0.95)_0%,rgba(15,29,54,0.75)_35%,rgba(15,29,54,0.35)_55%,rgba(15,29,54,0)_75%)]" />
             </>
           ) : (
