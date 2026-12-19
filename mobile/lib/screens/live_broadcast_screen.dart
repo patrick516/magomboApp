@@ -84,7 +84,8 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
           ),
           automaticallyImplyLeading: false,
         ),
-        body: Padding(
+      body: SafeArea(
+        child: Padding(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,6 +119,7 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

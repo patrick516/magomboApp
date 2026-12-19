@@ -86,12 +86,42 @@ class BroadcastStreamManager extends ChangeNotifier {
   }
 
   Future<void> _push() async {
-    await _controller!.startVideoStreaming(
-      _fullUrl,
-      protocol: StreamingProtocol.rtmp,
-      bitrate: _videoBitrate,
-    );
+    if (_ending || _controller == null) return;
+    try {
+      await _waitForPreviewReady();
+      if (_ending || _controller == null) return;
+      await _controller!
+          .startVideoStreaming(
+            _fullUrl,
+            protocol: StreamingProtocol.rtmp,
+            bitrate: _videoBitrate,
+          )
+          .timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      _fail(
+          'The stream took too long to start. Check your connection, then End Live and try again.');
+      return;
+    } on CameraException catch (e) {
+      _fail(_sanitize(
+          'Could not start streaming: ${e.description ?? e.code}'));
+      return;
+    }
     if (!_ending) _goLive();
+  }
+
+  /// The native plugin drops `startVideoStreaming` without ever replying
+  /// while the camera platform view is still being created — the Dart future
+  /// hangs forever and no RTMP connection is attempted. `getHasAudio` errors
+  /// with "no_camera" until that view exists, so poll it before streaming.
+  Future<void> _waitForPreviewReady() async {
+    for (var i = 0; i < 30 && !_ending && _controller != null; i++) {
+      try {
+        await _controller!.getHasAudio();
+        return;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
   }
 
   void _goLive() {
