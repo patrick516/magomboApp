@@ -109,11 +109,16 @@ test("admin can create a banner (http(s) enforced)", async () => {
   const ok = await fetch(`${base}/api/website/banners`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${ADMIN}` },
-    body: JSON.stringify({ imageUrl: "https://x.test/3.jpg", title: "Three" }),
+    body: JSON.stringify({
+      imageUrl: "https://x.test/3.jpg",
+      title: "Three",
+      subtitle: "9 Aug 2026 · 8AM–11AM",
+    }),
   });
   const body = await ok.json();
   assert.equal(ok.status, 201);
   assert.equal(body.data.title, "Three");
+  assert.equal(body.data.subtitle, "9 Aug 2026 · 8AM–11AM");
   assert.equal(state.banners.length, 3);
 });
 

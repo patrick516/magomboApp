@@ -41,6 +41,7 @@ export default function Website() {
   // ---- banners ----
   const [bannerUrl, setBannerUrl] = useState("");
   const [bannerTitle, setBannerTitle] = useState("");
+  const [bannerSubtitle, setBannerSubtitle] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFileName, setSelectedFileName] = useState("");
 
@@ -78,10 +79,12 @@ export default function Website() {
       createBanner({
         imageUrl: bannerUrl.trim(),
         title: bannerTitle.trim() || undefined,
+        subtitle: bannerSubtitle.trim() || undefined,
       }),
     onSuccess: () => {
       setBannerUrl("");
       setBannerTitle("");
+      setBannerSubtitle("");
       invalidateBanners();
     },
   });
@@ -224,10 +227,25 @@ export default function Website() {
                   </Label>
                   <Input
                     id="banner-title"
-                    placeholder="e.g. Welcome to New Jerusalem Temple"
+                    placeholder="e.g. A Sunday of Reigning Through the Death of Christ"
                     value={bannerTitle}
                     onChange={(e) => setBannerTitle(e.target.value)}
                   />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="banner-subtitle">
+                    Service details{" "}
+                    <span className="text-muted-foreground">(optional)</span>
+                  </Label>
+                  <Input
+                    id="banner-subtitle"
+                    placeholder="e.g. 9 Aug 2026 · 8AM–11AM · Nakulemga Compound"
+                    value={bannerSubtitle}
+                    onChange={(e) => setBannerSubtitle(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Second line shown under the caption on the website.
+                  </p>
                 </div>
                 <Button
                   type="submit"
@@ -267,6 +285,11 @@ export default function Website() {
                         <p className="text-sm font-medium truncate">
                           {b.title || "Untitled banner"}
                         </p>
+                        {b.subtitle && (
+                          <p className="text-xs text-muted-foreground truncate">
+                            {b.subtitle}
+                          </p>
+                        )}
                         <p className="text-xs text-muted-foreground truncate">
                           {b.imageUrl}
                         </p>

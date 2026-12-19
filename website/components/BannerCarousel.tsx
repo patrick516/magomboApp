@@ -7,6 +7,7 @@ interface Banner {
   id: string;
   imageUrl: string;
   title: string | null;
+  subtitle: string | null;
 }
 
 interface Slide {
@@ -55,7 +56,7 @@ export default function BannerCarousel() {
           key: b.id,
           image: b.imageUrl,
           title: b.title || "Magombo Assemblies of God",
-          subtitle: "New Jerusalem Temple",
+          subtitle: b.subtitle || "New Jerusalem Temple",
           gradient:
             "linear-gradient(135deg, #0F1D36 0%, #1B2A4A 55%, #243B63 100%)",
         }))

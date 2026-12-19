@@ -131,6 +131,7 @@ export interface SiteBanner {
   id: string;
   imageUrl: string;
   title: string | null;
+  subtitle: string | null;
   sortOrder: number;
   active?: boolean;
 }

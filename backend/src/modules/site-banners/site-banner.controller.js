@@ -24,7 +24,7 @@ async function listAll(req, res, next) {
 
 async function createBanner(req, res, next) {
   try {
-    const { imageUrl, title, sortOrder } = req.body;
+    const { imageUrl, title, subtitle, sortOrder } = req.body;
     if (!imageUrl || typeof imageUrl !== "string") {
       return res
         .status(400)
@@ -35,7 +35,17 @@ async function createBanner(req, res, next) {
         .status(400)
         .json({ success: false, message: "imageUrl must be http(s)" });
     }
-    const banner = await service.create({ imageUrl, title, sortOrder });
+    if (subtitle != null && typeof subtitle !== "string") {
+      return res
+        .status(400)
+        .json({ success: false, message: "subtitle must be a string" });
+    }
+    const banner = await service.create({
+      imageUrl,
+      title,
+      subtitle,
+      sortOrder,
+    });
     res.status(201).json({ success: true, data: banner });
   } catch (err) {
     next(err);
@@ -44,15 +54,21 @@ async function createBanner(req, res, next) {
 
 async function updateBanner(req, res, next) {
   try {
-    const { imageUrl, title, sortOrder, active } = req.body;
+    const { imageUrl, title, subtitle, sortOrder, active } = req.body;
     if (imageUrl !== undefined && !/^https?:\/\//.test(String(imageUrl))) {
       return res
         .status(400)
         .json({ success: false, message: "imageUrl must be http(s)" });
     }
+    if (subtitle != null && typeof subtitle !== "string") {
+      return res
+        .status(400)
+        .json({ success: false, message: "subtitle must be a string" });
+    }
     const banner = await service.update(req.params.id, {
       imageUrl,
       title,
+      subtitle,
       sortOrder,
       active,
     });

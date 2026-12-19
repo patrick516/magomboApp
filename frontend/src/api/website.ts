@@ -17,7 +17,11 @@ export async function getAllBanners() {
   return res.data.data;
 }
 
-export async function createBanner(data: { imageUrl: string; title?: string }) {
+export async function createBanner(data: {
+  imageUrl: string;
+  title?: string;
+  subtitle?: string;
+}) {
   const res = await apiClient.post<ApiResponse<SiteBanner>>(
     "/website/banners",
     data,
@@ -38,7 +42,9 @@ export async function uploadBannerImage(file: File) {
 
 export async function updateBanner(
   id: string,
-  data: Partial<Pick<SiteBanner, "imageUrl" | "title" | "sortOrder" | "active">>,
+  data: Partial<
+    Pick<SiteBanner, "imageUrl" | "title" | "subtitle" | "sortOrder" | "active">
+  >,
 ) {
   const res = await apiClient.put<ApiResponse<SiteBanner>>(
     `/website/banners/${id}`,
