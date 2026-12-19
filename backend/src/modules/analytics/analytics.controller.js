@@ -29,4 +29,21 @@ async function getRecentActivity(req, res, next) {
   }
 }
 
-module.exports = { getOverview, getActivityOverTime, getRecentActivity };
+async function getDeviceStats(req, res, next) {
+  try {
+    const stats = await analyticsService.getDeviceStats({
+      page: req.query.page ? Number(req.query.page) : 1,
+      limit: req.query.limit ? Number(req.query.limit) : 20,
+    });
+    res.json({ success: true, data: stats });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  getOverview,
+  getActivityOverTime,
+  getRecentActivity,
+  getDeviceStats,
+};

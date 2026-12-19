@@ -6,6 +6,7 @@ import {
   UserCheck,
   Music,
   HandCoins,
+  Smartphone,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ const navItems = [
   { to: "/approvals", label: "Preacher Approvals", icon: UserCheck },
   { to: "/sermons", label: "Sermons", icon: Music },
   { to: "/donations", label: "Donations", icon: HandCoins },
+  { to: "/users", label: "App Users", icon: Smartphone },
 ];
 
 export function Sidebar() {

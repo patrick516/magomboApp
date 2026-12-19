@@ -1,0 +1,8 @@
+model AppDevice {
+  id        String   @id @default(uuid())
+  deviceId  String   @unique @map("device_id")
+  firstSeen DateTime @default(now()) @map("first_seen")
+  lastSeen  DateTime @default(now()) @updatedAt @map("last_seen")
+
+  @@map("app_devices")
+}

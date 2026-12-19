@@ -4,6 +4,7 @@ import type {
   AnalyticsOverview,
   ActivityDay,
   RecentActivityItem,
+  DeviceStats,
 } from "../types";
 
 export async function getOverview() {
@@ -29,6 +30,14 @@ export async function getRecentActivity(limit = 10) {
     {
       params: { limit },
     },
+  );
+  return res.data.data;
+}
+
+export async function getDeviceStats(page = 1, limit = 20) {
+  const res = await apiClient.get<ApiResponse<DeviceStats>>(
+    "/analytics/devices",
+    { params: { page, limit } },
   );
   return res.data.data;
 }

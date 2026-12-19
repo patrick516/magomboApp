@@ -11,6 +11,7 @@ import Dashboard from "./pages/Dashboard";
 import Approvals from "./pages/Approvals";
 import Sermons from "./pages/Sermons";
 import Donations from "./pages/Donations";
+import AppUsers from "./pages/AppUsers";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -38,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/approvals" element={<Approvals />} />
                 <Route path="/sermons" element={<Sermons />} />
                 <Route path="/donations" element={<Donations />} />
+                <Route path="/users" element={<AppUsers />} />
               </Route>
             </Route>
           </Routes>

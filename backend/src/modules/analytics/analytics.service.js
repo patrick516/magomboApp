@@ -122,4 +122,69 @@ async function getRecentActivity(limit = 10) {
   }));
 }
 
-module.exports = { getOverview, getActivityOverTime, getRecentActivity };
+async function getDeviceStats({ page = 1, limit = 20 } = {}) {
+  const now = new Date();
+  const startOfDay = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+  );
+  const daysAgo = (n) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000);
+  const safePage = Math.max(1, Math.floor(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Math.floor(limit) || 20));
+
+  const [total, activeToday, active7d, active30d, newToday, new7d, preachers, recent] =
+    await Promise.all([
+      prisma.appDevice.count(),
+      prisma.appDevice.count({ where: { lastSeen: { gte: startOfDay } } }),
+      prisma.appDevice.count({ where: { lastSeen: { gte: daysAgo(7) } } }),
+      prisma.appDevice.count({ where: { lastSeen: { gte: daysAgo(30) } } }),
+      prisma.appDevice.count({ where: { firstSeen: { gte: startOfDay } } }),
+      prisma.appDevice.count({ where: { firstSeen: { gte: daysAgo(7) } } }),
+      prisma.preacher.findMany({
+        select: { deviceId: true, name: true, status: true },
+      }),
+      prisma.appDevice.findMany({
+        orderBy: { lastSeen: "desc" },
+        skip: (safePage - 1) * safeLimit,
+        take: safeLimit,
+        select: { deviceId: true, firstSeen: true, lastSeen: true },
+      }),
+    ]);
+
+  const preacherByDevice = new Map(
+    preachers.map((p) => [p.deviceId, { name: p.name, status: p.status }]),
+  );
+
+  return {
+    totals: {
+      devices: total,
+      activeToday,
+      active7d,
+      active30d,
+      newToday,
+      new7d,
+    },
+    preachers: {
+      total: preachers.length,
+      approved: preachers.filter((p) => p.status === "APPROVED").length,
+    },
+    recent: recent.map((d) => ({
+      deviceId: d.deviceId,
+      firstSeen: d.firstSeen,
+      lastSeen: d.lastSeen,
+      preacher: preacherByDevice.get(d.deviceId) || null,
+    })),
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+    },
+  };
+}
+
+module.exports = {
+  getOverview,
+  getActivityOverTime,
+  getRecentActivity,
+  getDeviceStats,
+};

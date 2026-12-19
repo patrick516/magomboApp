@@ -100,3 +100,29 @@ export interface RecentActivityItem {
   partNumber: number;
   createdAt: string;
 }
+
+export interface DeviceRow {
+  deviceId: string;
+  firstSeen: string;
+  lastSeen: string;
+  preacher: { name: string; status: PreacherStatus } | null;
+}
+
+export interface DeviceStats {
+  totals: {
+    devices: number;
+    activeToday: number;
+    active7d: number;
+    active30d: number;
+    newToday: number;
+    new7d: number;
+  };
+  preachers: { total: number; approved: number };
+  recent: DeviceRow[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}

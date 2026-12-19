@@ -41,6 +41,25 @@ app.use(morgan("dev"));
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
+// Passive app-usage tracking: every install identifies itself with
+// x-device-id (the home screen polls /live-sessions/current every 45s),
+// so simply recording each check-in gives us user analytics without
+// asking members to register. Fire-and-forget — tracking never delays
+// or fails a real response.
+app.use((req, res, next) => {
+  const deviceId = req.header("x-device-id");
+  if (deviceId && deviceId.length <= 250) {
+    prisma.appDevice
+      .upsert({
+        where: { deviceId },
+        update: { lastSeen: new Date() },
+        create: { deviceId },
+      })
+      .catch(() => {});
+  }
+  next();
+});
+
 app.use("/uploads", express.static("uploads"));
 
 app.use("/api/preachers", preacherRoutes);

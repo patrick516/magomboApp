@@ -10,5 +10,6 @@ router.get(
   analyticsController.getActivityOverTime,
 );
 router.get("/recent", authenticateAdmin, analyticsController.getRecentActivity);
+router.get("/devices", authenticateAdmin, analyticsController.getDeviceStats);
 
 module.exports = router;
