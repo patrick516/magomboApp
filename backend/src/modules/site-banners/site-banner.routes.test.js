@@ -1,6 +1,11 @@
 // Website banner routes: public read of active banners, admin-only writes.
 // Run: node --test src/modules/site-banners/
 process.env.JWT_SECRET = "test-secret";
+// Dummy Cloudinary config so the upload route passes the "configured" gate
+// (validation happens before any network call in these tests).
+process.env.CLOUDINARY_CLOUD_NAME ||= "test-cloud";
+process.env.CLOUDINARY_API_KEY ||= "test-key";
+process.env.CLOUDINARY_API_SECRET ||= "test-secret";
 
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -119,4 +124,21 @@ test("admin can delete a banner", async () => {
   });
   assert.equal(res.status, 200);
   assert.equal(state.banners.length, 2);
+});
+
+test("upload endpoint: auth required, image file required", async () => {
+  // Route wiring: rejects callers without an admin token.
+  const noAuth = await fetch(`${base}/api/website/banners/upload`, {
+    method: "POST",
+  });
+  assert.equal(noAuth.status, 401);
+
+  // Admin token but no file body.
+  const noFile = await fetch(`${base}/api/website/banners/upload`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ADMIN}` },
+  });
+  assert.equal(noFile.status, 400);
+  const body = await noFile.json();
+  assert.match(body.message, /image/i);
 });

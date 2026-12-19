@@ -25,6 +25,17 @@ export async function createBanner(data: { imageUrl: string; title?: string }) {
   return res.data.data;
 }
 
+export async function uploadBannerImage(file: File) {
+  const form = new FormData();
+  form.append("image", file);
+  const res = await apiClient.post<ApiResponse<{ url: string }>>(
+    "/website/banners/upload",
+    form,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return res.data.data.url;
+}
+
 export async function updateBanner(
   id: string,
   data: Partial<Pick<SiteBanner, "imageUrl" | "title" | "sortOrder" | "active">>,

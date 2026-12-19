@@ -1,4 +1,8 @@
 const service = require("./site-banner.service");
+const {
+  isCloudinaryConfigured,
+  uploadImageBuffer,
+} = require("../../lib/cloudinary");
 
 async function listActive(req, res, next) {
   try {
@@ -58,6 +62,31 @@ async function updateBanner(req, res, next) {
   }
 }
 
+async function uploadBannerImage(req, res, next) {
+  try {
+    if (!isCloudinaryConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Image uploads are not configured on this server",
+      });
+    }
+    if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+      return res
+        .status(400)
+        .json({ success: false, message: "No image file provided" });
+    }
+    if (!/^image\//.test(req.file.mimetype || "")) {
+      return res
+        .status(400)
+        .json({ success: false, message: "File must be an image" });
+    }
+    const url = await uploadImageBuffer(req.file.buffer);
+    res.status(201).json({ success: true, data: { url } });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function deleteBanner(req, res, next) {
   try {
     await service.remove(req.params.id);
@@ -73,4 +102,5 @@ module.exports = {
   createBanner,
   updateBanner,
   deleteBanner,
+  uploadBannerImage,
 };

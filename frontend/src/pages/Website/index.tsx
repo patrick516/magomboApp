@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Topbar } from "@/components/Layout/Topbar";
 import { Card, CardContent } from "@/components/ui/card";
@@ -7,6 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   ImagePlus,
   Trash2,
@@ -14,12 +20,15 @@ import {
   ChevronDown,
   Megaphone,
   ExternalLink,
+  Upload,
+  CalendarDays,
 } from "lucide-react";
 import {
   getAllBanners,
   createBanner,
   updateBanner,
   deleteBanner,
+  uploadBannerImage,
   getAnnouncements,
   createAnnouncement,
   deleteAnnouncement,
@@ -32,6 +41,8 @@ export default function Website() {
   // ---- banners ----
   const [bannerUrl, setBannerUrl] = useState("");
   const [bannerTitle, setBannerTitle] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedFileName, setSelectedFileName] = useState("");
 
   const { data: banners = [], isLoading: bannersLoading } = useQuery({
     queryKey: ["website", "banners"],
@@ -40,6 +51,27 @@ export default function Website() {
 
   const invalidateBanners = () =>
     queryClient.invalidateQueries({ queryKey: ["website", "banners"] });
+
+  const uploadBanner = useMutation({
+    mutationFn: uploadBannerImage,
+    onSuccess: (url) => {
+      setBannerUrl(url);
+      setSelectedFileName("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    },
+  });
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      uploadBanner.reset();
+      alert("Please choose an image file (JPG/PNG).");
+      return;
+    }
+    setSelectedFileName(file.name);
+    uploadBanner.mutate(file);
+  }
 
   const addBanner = useMutation({
     mutationFn: () =>
@@ -75,7 +107,8 @@ export default function Website() {
   // ---- announcements (current issues) ----
   const [annTitle, setAnnTitle] = useState("");
   const [annBody, setAnnBody] = useState("");
-  const [annDate, setAnnDate] = useState("");
+  const [annDate, setAnnDate] = useState<Date | undefined>(undefined);
+  const [dateOpen, setDateOpen] = useState(false);
 
   const { data: announcements = [], isLoading: annLoading } = useQuery({
     queryKey: ["website", "announcements"],
@@ -90,12 +123,12 @@ export default function Website() {
       createAnnouncement({
         title: annTitle.trim(),
         body: annBody.trim(),
-        eventDate: annDate || undefined,
+        eventDate: annDate ? format(annDate, "yyyy-MM-dd") : undefined,
       }),
     onSuccess: () => {
       setAnnTitle("");
       setAnnBody("");
-      setAnnDate("");
+      setAnnDate(undefined);
       invalidateAnns();
     },
   });
@@ -107,7 +140,7 @@ export default function Website() {
 
   function submitBanner(e: FormEvent) {
     e.preventDefault();
-    if (!bannerUrl.trim()) return;
+    if (!bannerUrl.trim() || uploadBanner.isPending) return;
     addBanner.mutate();
   }
 
@@ -138,9 +171,38 @@ export default function Website() {
                 </Badge>
               </div>
               <p className="text-sm text-muted-foreground">
-                Images rotate automatically on the website homepage. Use
-                direct image links (JPG/PNG).
+                Images rotate automatically on the website homepage. Upload a
+                photo from your device, or paste a direct image link.
               </p>
+
+              <div className="rounded-lg border border-dashed p-3 space-y-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={uploadBanner.isPending}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Upload size={15} className="mr-2" />
+                  {uploadBanner.isPending
+                    ? "Uploading…"
+                    : selectedFileName
+                      ? selectedFileName
+                      : "Upload image from device"}
+                </Button>
+                {uploadBanner.isError && (
+                  <p className="text-sm text-destructive">
+                    Upload failed — {(uploadBanner.error as Error).message}
+                  </p>
+                )}
+              </div>
 
               <form onSubmit={submitBanner} className="space-y-3">
                 <div className="space-y-1.5">
@@ -152,6 +214,9 @@ export default function Website() {
                     onChange={(e) => setBannerUrl(e.target.value)}
                     required
                   />
+                  <p className="text-xs text-muted-foreground">
+                    Uploading a file fills this in automatically.
+                  </p>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="banner-title">
@@ -283,16 +348,39 @@ export default function Website() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="ann-date">
+                  <Label>
                     Event date{" "}
                     <span className="text-muted-foreground">(optional)</span>
                   </Label>
-                  <Input
-                    id="ann-date"
-                    type="date"
-                    value={annDate}
-                    onChange={(e) => setAnnDate(e.target.value)}
-                  />
+                  <Popover open={dateOpen} onOpenChange={setDateOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full justify-start text-left font-normal"
+                      >
+                        <CalendarDays size={15} className="mr-2 opacity-50" />
+                        {annDate ? (
+                          format(annDate, "dd MMM yyyy")
+                        ) : (
+                          <span className="text-muted-foreground">
+                            Pick a date
+                          </span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={annDate}
+                        onSelect={(day) => {
+                          setAnnDate(day);
+                          setDateOpen(false);
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
                 <Button
                   type="submit"
