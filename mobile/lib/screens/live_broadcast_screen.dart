@@ -40,11 +40,53 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
   }
 
   Future<void> _endLive() async {
+    // Confirm BEFORE anything stops so the stream stays up while the
+    // pastor decides: keep the recording, wipe it, or keep streaming.
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('End the live service?'),
+        content: const Text(
+          'Viewers are watching right now. Keep the recording in Past Services, '
+          'or end without saving it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'cancel'),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'discard'),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('End without saving'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, 'save'),
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            child: const Text('Save & end'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || choice == 'cancel') return;
+
     setState(() => _ending = true);
     try {
       await _manager?.shutdown();
-      await ref.read(pastorLiveProvider.notifier).endLive();
-      if (mounted) Navigator.pop(context);
+      final discarded = await ref
+          .read(pastorLiveProvider.notifier)
+          .endLive(discardRecording: choice == 'discard');
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      if (choice == 'discard') {
+        final message = discarded == null
+            ? 'Ended — but this server cannot discard recordings yet (backend update needed).'
+            : discarded < 1
+                ? 'Ended — but the recording could not be discarded. Check the media server config.'
+                : 'Ended without saving.';
+        messenger.showSnackBar(SnackBar(content: Text(message)));
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _ending = false);

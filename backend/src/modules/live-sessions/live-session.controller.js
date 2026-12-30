@@ -65,10 +65,28 @@ async function endLiveSession(req, res, next) {
   try {
     // Service throws 404/403 (see live-session.service.js) for missing
     // sessions or another preacher's session; admins pass no preacherId.
+    // discardRecording=true also wipes this session's recording from the
+    // media server (best-effort; response carries recordingDiscarded).
+    const discardRecording = req.body?.discardRecording === true;
     const session = await liveSessionService.endLiveSession(req.params.id, {
       preacherId: req.preacher?.id,
+      discardRecording,
     });
     res.json({ success: true, data: session });
+  } catch (err) { next(err); }
+}
+
+// DELETE /recordings?start=<segmentStart>  -> delete one recording
+// DELETE /recordings                        -> delete ALL recordings
+// Pastor/admin only — this is permanent.
+async function deleteRecordings(req, res, next) {
+  try {
+    const { start } = req.query;
+    if (start != null && (typeof start !== 'string' || !start.trim())) {
+      return res.status(400).json({ success: false, message: 'start must be a recording id' });
+    }
+    const data = await liveSessionService.deleteRecordings({ start: start?.trim() || null });
+    res.json({ success: true, data });
   } catch (err) { next(err); }
 }
 
@@ -91,6 +109,7 @@ module.exports = {
   endLiveSession,
   getCurrentLiveSession,
   listRecordings,
+  deleteRecordings,
   updateFacebookSettings,
   getFacebookSettings,
 };

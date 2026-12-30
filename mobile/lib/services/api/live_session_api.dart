@@ -42,12 +42,20 @@ class LiveSessionApi {
     return LiveSession.fromJson(response.data['data']);
   }
 
-  Future<LiveSession> endLiveSession(String id) async {
+  /// Ends the session. [discardRecording] asks the backend to also wipe
+  /// this session's recording from the media server (best-effort).
+  /// Returns how many segments were discarded, or null when the server
+  /// did not report a count — e.g. an older backend that ignores the flag.
+  Future<int?> endLiveSession(String id, {bool discardRecording = false}) async {
     final response = await _dio.post(
       '/live-sessions/$id/end',
+      data: {'discardRecording': discardRecording},
       options: await _deviceOptions(),
     );
-    return LiveSession.fromJson(response.data['data']);
+    final data = response.data['data'];
+    if (!discardRecording || data is! Map<String, dynamic>) return null;
+    final discarded = data['recordingDiscarded'];
+    return discarded is int ? discarded : null;
   }
 
   /// Recorded past services from the self-hosted media server, newest first.
@@ -60,5 +68,25 @@ class LiveSessionApi {
     return data
         .map((e) => LiveRecording.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  /// Permanently deletes ONE recorded past service. Returns segments removed.
+  Future<int> deleteRecording(String start) =>
+      _deleteRecordings(start: start);
+
+  /// Permanently deletes ALL recorded past services. Returns segments removed.
+  Future<int> deleteAllRecordings() => _deleteRecordings();
+
+  Future<int> _deleteRecordings({String? start}) async {
+    final response = await _dio.delete(
+      '/live-sessions/recordings',
+      queryParameters: {if (start != null && start.isNotEmpty) 'start': start},
+      options: await _deviceOptions(),
+    );
+    final data = response.data['data'];
+    if (data is Map<String, dynamic> && data['deleted'] is num) {
+      return (data['deleted'] as num).toInt();
+    }
+    return 0;
   }
 }

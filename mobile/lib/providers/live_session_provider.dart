@@ -65,10 +65,18 @@ class PastorLiveNotifier extends Notifier<LiveSession?> {
     state = session;
   }
 
-  Future<void> endLive() async {
-    if (state == null) return;
-    await _api.endLiveSession(state!.id);
+  /// Ends the live session. With [discardRecording] the backend also wipes
+  /// the recording from the media server; returns how many segments were
+  /// discarded, or null when the server reported no count (older backend
+  /// that ignores the flag).
+  Future<int?> endLive({bool discardRecording = false}) async {
+    if (state == null) return null;
+    final discarded = await _api.endLiveSession(
+      state!.id,
+      discardRecording: discardRecording,
+    );
     state = null;
+    return discarded;
   }
 }
 

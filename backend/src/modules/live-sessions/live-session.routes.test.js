@@ -8,7 +8,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 
 // ---- prisma stub, installed before any app module is required ----
-const state = { preacher: null, current: null, sessions: {}, calls: {}, endedSessions: [], recordings: [], playbackDown: false };
+const state = { preacher: null, current: null, sessions: {}, calls: {}, endedSessions: [], recordings: [], playbackDown: false, controlCalls: [], controlDown: false, controlStatus: 200 };
 
 function project(row, select) {
   if (row == null || !select) return row;
@@ -63,14 +63,25 @@ const prismaStub = {
   },
 };
 
-// ---- MediaMTX playback stub (:9996) — only the /list call is faked ----
+// ---- MediaMTX stubs: playback list (:9996) + control API (:9997) ----
 const realFetch = global.fetch;
 global.fetch = (url, opts) => {
-  if (String(url).includes('9996/list')) {
+  const s = String(url);
+  if (s.includes('9996/list')) {
     if (state.playbackDown) return Promise.reject(new Error('ECONNREFUSED'));
     return Promise.resolve(
       new Response(JSON.stringify(state.recordings), {
         status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  }
+  if (s.includes('9997')) {
+    state.controlCalls.push({ url: s, method: opts?.method || 'GET' });
+    if (state.controlDown) return Promise.reject(new Error('ECONNREFUSED'));
+    return Promise.resolve(
+      new Response(JSON.stringify(state.controlBody ?? {}), {
+        status: state.controlStatus,
         headers: { 'Content-Type': 'application/json' },
       }),
     );
@@ -110,6 +121,10 @@ beforeEach(() => {
   state.endedSessions = [];
   state.recordings = [];
   state.playbackDown = false;
+  state.controlCalls = [];
+  state.controlDown = false;
+  state.controlStatus = 200;
+  state.controlBody = {};
 });
 
 async function get(path, headers = {}) {
@@ -122,6 +137,10 @@ async function post(path, { headers = {}, body = {} } = {}) {
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   });
+  return { status: res.status, body: await res.json() };
+}
+async function del(path, headers = {}) {
+  const res = await fetch(base + path, { method: 'DELETE', headers });
   return { status: res.status, body: await res.json() };
 }
 const adminToken = () => ({ Authorization: `Bearer ${jwt.sign({ adminId: 1 }, 'test-secret')}` });
@@ -272,4 +291,123 @@ test('recordings: rewrites loopback URLs to the public base and titles from near
   assert.equal(body.data[1].title, 'Sunday Service');
   assert.equal(body.data[1].preacherName, 'Rev. Test');
   delete process.env.MEDIA_PLAYBACK_PUBLIC_URL;
+});
+
+// ---- discard-on-end + explicit recording deletion (control API :9997) ----
+
+test('end with discardRecording deletes the session segments and reports the count', async () => {
+  state.sessions.s1 = { id: 's1', preacherId: 'preacher-1', status: 'LIVE', startedAt: '2026-12-19T06:00:00.000Z' };
+  state.preacher = PASTOR;
+  state.recordings = [
+    { start: '2026-12-19T06:06:23.444643Z', duration: 7.9, url: 'http://127.0.0.1:9996/get?a=1' },
+    { start: '2026-12-19T06:10:00.000Z', duration: 30, url: 'http://127.0.0.1:9996/get?a=2' },
+  ];
+  const { status, body } = await post('/api/live-sessions/s1/end', {
+    headers: DEVICE, body: { discardRecording: true },
+  });
+  assert.equal(status, 200);
+  assert.equal(body.data.status, 'ENDED');
+  assert.equal(body.data.recordingDiscarded, 2);
+  assert.equal(state.controlCalls.length, 2);
+  assert.ok(state.controlCalls.every((c) => c.method === 'DELETE'), 'control calls must be DELETE');
+  assert.ok(state.controlCalls[0].url.includes('/v3/recordings/segments/delete?path=live'));
+  assert.ok(state.controlCalls[0].url.includes('start=2026-12-19T06%3A06%3A23.444643Z'));
+  // no stream-key-like field may leak into the response
+  assert.ok(!('streamKey' in body.data) && !('rtmpIngestUrl' in body.data));
+});
+
+test('end without discardRecording never touches the control API', async () => {
+  state.sessions.s1 = { id: 's1', preacherId: 'preacher-1', status: 'LIVE', startedAt: '2026-12-19T06:00:00.000Z' };
+  state.preacher = PASTOR;
+  state.recordings = [{ start: '2026-12-19T06:06:23.444643Z', duration: 7.9, url: 'http://127.0.0.1:9996/get?a=1' }];
+  const { status, body } = await post('/api/live-sessions/s1/end', { headers: DEVICE });
+  assert.equal(status, 200);
+  assert.equal(body.data.status, 'ENDED');
+  assert.equal(body.data.recordingDiscarded, undefined);
+  assert.equal(state.controlCalls.length, 0);
+});
+
+test('end with discardRecording: control API down still ends the session (count 0)', async () => {
+  state.sessions.s1 = { id: 's1', preacherId: 'preacher-1', status: 'LIVE', startedAt: '2026-12-19T06:00:00.000Z' };
+  state.preacher = PASTOR;
+  state.recordings = [{ start: '2026-12-19T06:06:23.444643Z', duration: 7.9, url: 'http://127.0.0.1:9996/get?a=1' }];
+  state.controlDown = true;
+  const { status, body } = await post('/api/live-sessions/s1/end', {
+    headers: DEVICE, body: { discardRecording: true },
+  });
+  assert.equal(status, 200);
+  assert.equal(body.data.status, 'ENDED');
+  assert.equal(body.data.recordingDiscarded, 0);
+});
+
+test('DELETE /recordings rejects callers with no identity', async () => {
+  const { status } = await del('/api/live-sessions/recordings');
+  assert.equal(status, 401);
+});
+
+test('DELETE /recordings rejects a device with no approved preacher profile', async () => {
+  const { status } = await del('/api/live-sessions/recordings', DEVICE);
+  assert.equal(status, 403);
+  assert.equal(state.controlCalls.length, 0);
+});
+
+test('DELETE /recordings?start= deletes exactly one segment (pastor)', async () => {
+  state.preacher = PASTOR;
+  state.recordings = [{ start: '2026-12-19T06:06:23.444643Z', duration: 7.9, url: 'http://127.0.0.1:9996/get?a=1' }];
+  const { status, body } = await del('/api/live-sessions/recordings?start=2026-12-19T06:06:23.444643Z', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.deleted, 1);
+  assert.equal(state.controlCalls.length, 1);
+  assert.equal(state.controlCalls[0].method, 'DELETE');
+  assert.ok(state.controlCalls[0].url.includes('start=2026-12-19T06%3A06%3A23.444643Z'));
+  // single delete must not need the playback list
+  assert.ok(!state.controlCalls[0].url.includes('9996'));
+});
+
+test('DELETE /recordings?start= for a segment the server does not have -> 404', async () => {
+  state.preacher = PASTOR;
+  state.controlStatus = 404;
+  const { status } = await del('/api/live-sessions/recordings?start=missing-start', DEVICE);
+  assert.equal(status, 404);
+});
+
+test('DELETE /recordings (no start) deletes every segment (admin JWT)', async () => {
+  state.recordings = [
+    { start: '2026-12-19T06:06:23.444643Z', duration: 7.9, url: 'http://127.0.0.1:9996/get?a=1' },
+    { start: '2026-12-18T09:00:00.000Z', duration: 60, url: 'http://127.0.0.1:9996/get?a=2' },
+  ];
+  const { status, body } = await del('/api/live-sessions/recordings', adminToken());
+  assert.equal(status, 200);
+  assert.equal(body.data.deleted, 2);
+  assert.equal(state.controlCalls.length, 2);
+});
+
+test('DELETE /recordings (no start) with nothing recorded -> deleted: 0, no control calls', async () => {
+  const { status, body } = await del('/api/live-sessions/recordings', adminToken());
+  assert.equal(status, 200);
+  assert.equal(body.data.deleted, 0);
+  assert.equal(state.controlCalls.length, 0);
+});
+
+test('DELETE /recordings control API down -> 502 with a deployable hint', async () => {
+  state.preacher = PASTOR;
+  state.controlDown = true;
+  const { status, body } = await del('/api/live-sessions/recordings?start=2026-12-19T06:06:23.444643Z', DEVICE);
+  assert.equal(status, 502);
+  assert.ok(body.message.includes('control API'), body.message);
+  assert.ok(body.message.includes('MEDIAMTX_API_URL'), body.message);
+});
+
+test('DELETE /recordings (no start) playback list down -> 502, not a crash', async () => {
+  state.playbackDown = true;
+  const { status, body } = await del('/api/live-sessions/recordings', adminToken());
+  assert.equal(status, 502);
+  assert.ok(body.message.includes('recording list'), body.message);
+});
+
+test('DELETE /recordings with a bad start value -> 400', async () => {
+  state.preacher = PASTOR;
+  const { status } = await del('/api/live-sessions/recordings?start=', DEVICE);
+  assert.equal(status, 400);
+  assert.equal(state.controlCalls.length, 0);
 });

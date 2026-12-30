@@ -1,24 +1,42 @@
 // lib/screens/past_services_screen.dart
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_colors.dart';
 import '../models/live_recording.dart';
+import '../providers/app_mode_provider.dart';
 import '../providers/live_session_provider.dart';
+import '../services/api/live_session_api.dart';
 import 'recording_player_screen.dart';
 
 /// "Watch Past Services" — every recording the media server has kept,
-/// newest first. Tap one to play it in the app.
+/// newest first. Tap one to play it in the app. Pastors also get delete
+/// controls (one recording, or all of them).
 class PastServicesScreen extends ConsumerWidget {
   const PastServicesScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final recordingsAsync = ref.watch(pastRecordingsProvider);
+    final isPastor = ref.watch(appModeProvider).value == AppMode.pastor;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Past Services')),
+      appBar: AppBar(
+        title: const Text('Past Services'),
+        actions: [
+          if (isPastor)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep_outlined),
+              tooltip: 'Delete all recordings',
+              onPressed: recordingsAsync.hasValue &&
+                      (recordingsAsync.value?.isNotEmpty ?? false)
+                  ? () => _confirmDeleteAll(context, ref)
+                  : null,
+            ),
+        ],
+      ),
       body: recordingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => _ErrorState(
@@ -32,18 +50,135 @@ class PastServicesScreen extends ConsumerWidget {
                   padding: const EdgeInsets.all(16),
                   itemCount: recordings.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) =>
-                      _RecordingTile(recording: recordings[i]),
+                  itemBuilder: (context, i) => _RecordingTile(
+                    recording: recordings[i],
+                    onDelete: isPastor
+                        ? () => _confirmDelete(context, ref, recordings[i])
+                        : null,
+                  ),
                 ),
         ),
       ),
     );
   }
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    LiveRecording recording,
+  ) async {
+    final title = recording.title ?? 'this recording';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this recording?'),
+        content: Text(
+          '"$title" will be permanently deleted from the server. '
+          'This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await LiveSessionApi().deleteRecording(recording.start);
+      ref.invalidate(pastRecordingsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Recording deleted.')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_friendlyDeleteError(e))),
+        );
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteAll(BuildContext context, WidgetRef ref) async {
+    final count = ref.read(pastRecordingsProvider).value?.length ?? 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete all recordings?'),
+        content: Text(
+          'All $count past service recordings will be permanently deleted '
+          'from the server. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            child: const Text('Delete all'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      final deleted = await LiveSessionApi().deleteAllRecordings();
+      ref.invalidate(pastRecordingsProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              deleted > 0
+                  ? '$deleted recording${deleted == 1 ? '' : 's'} deleted.'
+                  : 'No recordings to delete.',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_friendlyDeleteError(e))),
+        );
+      }
+    }
+  }
+
+  // Old backends have no delete route (404), the media server's control
+  // API may be off (502), or the caller isn't a pastor (401/403).
+  static String _friendlyDeleteError(Object e) {
+    if (e is DioException) {
+      final status = e.response?.statusCode;
+      final data = e.response?.data;
+      final msg = data is Map<String, dynamic> && data['message'] is String
+          ? data['message'] as String
+          : null;
+      if (status == 404 && msg != 'Recording not found') {
+        return 'This server cannot delete recordings yet (backend update needed).';
+      }
+      if (msg != null && msg.isNotEmpty) return msg;
+      if (status == 401 || status == 403) {
+        return 'Only pastors can delete recordings.';
+      }
+    }
+    return 'Could not delete the recording. Try again.';
+  }
 }
 
 class _RecordingTile extends StatelessWidget {
   final LiveRecording recording;
-  const _RecordingTile({required this.recording});
+  final VoidCallback? onDelete;
+  const _RecordingTile({required this.recording, this.onDelete});
 
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -126,6 +261,17 @@ class _RecordingTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onDelete != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: 'Delete recording',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  icon: const Icon(Icons.delete_outline,
+                      color: AppColors.error, size: 20),
+                ),
+              ],
               const Icon(Icons.chevron_right,
                   color: AppColors.textSecondary, size: 20),
             ],

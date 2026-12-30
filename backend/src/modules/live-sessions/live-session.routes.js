@@ -10,6 +10,8 @@ router.put('/settings/facebook', authenticateAdmin, liveSessionController.update
 router.get('/settings/facebook', authenticateAdmin, liveSessionController.getFacebookSettings);
 router.get('/current', requireDevice, liveSessionController.getCurrentLiveSession);
 router.get('/recordings', requireDevice, liveSessionController.listRecordings);
+// Permanent deletion — pastor/admin only (members just watch).
+router.delete('/recordings', requirePastorOrAdmin, liveSessionController.deleteRecordings);
 router.post('/', requirePastorOrAdmin, liveSessionController.startLiveSession);
 router.post('/:id/end', requirePastorOrAdmin, liveSessionController.endLiveSession);
 

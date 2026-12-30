@@ -63,18 +63,40 @@ async function startLiveSession({ preacherId, title, facebookVideoUrl = null }) 
 
 // preacherId set  -> a pastor may only end their own session.
 // preacherId unset -> admin JWT, may end anyone's session.
-async function endLiveSession(id, { preacherId } = {}) {
+// discardRecording -> also delete this session's recording segments from
+// the media server (best-effort: the session always ends; the response
+// carries recordingDiscarded with how many segments were removed).
+async function endLiveSession(id, { preacherId, discardRecording = false } = {}) {
   const session = await prisma.liveSession.findUnique({ where: { id } });
   if (!session) throw httpError(404, "Live session not found");
   if (preacherId && session.preacherId !== preacherId) {
     throw httpError(403, "You can only end your own live session");
   }
 
-  return prisma.liveSession.update({
+  const ended = await prisma.liveSession.update({
     where: { id },
     data: { status: "ENDED", endedAt: new Date() },
     select: SAFE_SELECT,
   });
+
+  if (!discardRecording) return ended;
+
+  // The app shuts the RTMP publisher down BEFORE calling end, so the
+  // segment is already closed. Window: segment start can be a few
+  // seconds after session.startedAt (API call returns, then push starts);
+  // a 10s back-offset and +1min forward cover it without catching the
+  // previous session's segment.
+  let deleted = 0;
+  try {
+    const fromMs = new Date(session.startedAt).getTime() - 10 * 1000;
+    const toMs = Date.now() + 60 * 1000;
+    if (!Number.isNaN(fromMs)) {
+      deleted = await deleteSegmentsInWindow(fromMs, toMs);
+    }
+  } catch (_) {
+    deleted = 0; // best-effort — never block ending the session
+  }
+  return { ...ended, recordingDiscarded: deleted };
 }
 
 // Polled by every member's phone every ~45 seconds. SAFE_SELECT above is
@@ -98,6 +120,96 @@ async function getCurrentLiveSession() {
 // can reach. Playback server down -> empty list, never a 500.
 const PLAYBACK_TIMEOUT_MS = 3000;
 const SESSION_MATCH_WINDOW_MS = 15 * 60 * 1000; // nearest session ±15 min
+
+// MediaMTX Control API (:9997 by default) — used to delete recording
+// segments. Override with MEDIAMTX_API_URL when the API is exposed on a
+// different address (e.g. docker port mapping).
+const MEDIAMTX_CONTROL_URL = (process.env.MEDIAMTX_API_URL || "http://127.0.0.1:9997").replace(/\/+$/, "");
+
+// Segment starts (RFC3339) from the playback list, optionally limited to
+// a [fromMs, toMs] window. Throws 502 when the playback API is down —
+// callers that must be best-effort (discard-on-end) catch it themselves.
+async function listSegmentStarts({ fromMs, toMs } = {}) {
+  let url = "http://127.0.0.1:9996/list?path=live";
+  if (fromMs != null && toMs != null) {
+    url += `&start=${encodeURIComponent(new Date(fromMs).toISOString())}&end=${encodeURIComponent(new Date(toMs).toISOString())}`;
+  }
+  let res;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(PLAYBACK_TIMEOUT_MS) });
+  } catch (_) {
+    throw httpError(502, "Could not reach the media server recording list (playback API).");
+  }
+  if (!res.ok) throw httpError(502, `Media server recording list failed (HTTP ${res.status}).`);
+  const items = await res.json();
+  if (!Array.isArray(items)) return [];
+  return items.map((i) => i.start).filter((s) => typeof s === "string" && s);
+}
+
+// Deletes one segment file on the media server. Throws httpError with a
+// deployable, secret-free message when the control API is unreachable or
+// rejects the request.
+async function deleteSegment(start) {
+  let res;
+  try {
+    res = await fetch(
+      `${MEDIAMTX_CONTROL_URL}/v3/recordings/segments/delete?path=live&start=${encodeURIComponent(start)}`,
+      { method: "DELETE", signal: AbortSignal.timeout(PLAYBACK_TIMEOUT_MS) },
+    );
+  } catch (_) {
+    throw httpError(
+      502,
+      "Could not reach the media server control API. Check that MediaMTX apiAddress is enabled (default :9997) and MEDIAMTX_API_URL matches.",
+    );
+  }
+  if (res.ok) return true;
+  if (res.status === 404) throw httpError(404, "Recording not found");
+  let detail = "";
+  try {
+    const body = await res.json();
+    detail = typeof body.error === "string" ? `: ${body.error}` : "";
+  } catch (_) { /* non-JSON error body */ }
+  throw httpError(502, `Media server rejected the delete request${detail}`);
+}
+
+// Best-effort windowed delete used by discard-on-end: returns how many
+// segments were removed, swallowing every failure (the session must end).
+async function deleteSegmentsInWindow(fromMs, toMs) {
+  let starts;
+  try {
+    starts = await listSegmentStarts({ fromMs, toMs });
+  } catch (_) {
+    return 0;
+  }
+  let deleted = 0;
+  for (const start of starts) {
+    try {
+      await deleteSegment(start);
+      deleted += 1;
+    } catch (_) {
+      // keep going — partial deletes still help
+    }
+  }
+  return deleted;
+}
+
+// Explicit cleanup used by the app's Past Services delete buttons.
+// start -> delete that one segment; start omitted -> delete everything.
+// Errors (502 control API down, 404 missing segment) propagate to the
+// client with deployable, secret-free messages.
+async function deleteRecordings({ start = null } = {}) {
+  if (start) {
+    await deleteSegment(start);
+    return { deleted: 1 };
+  }
+  const starts = await listSegmentStarts(); // throws 502 when unreachable
+  let deleted = 0;
+  for (const s of starts) {
+    await deleteSegment(s); // throws 502 on first failure — surface it
+    deleted += 1;
+  }
+  return { deleted };
+}
 
 async function listRecordings() {
   const base = (process.env.MEDIA_PLAYBACK_PUBLIC_URL || "http://127.0.0.1:9996").replace(/\/+$/, "");
@@ -162,4 +274,4 @@ async function listRecordings() {
   return recordings;
 }
 
-module.exports = { startLiveSession, endLiveSession, getCurrentLiveSession, listRecordings };
+module.exports = { startLiveSession, endLiveSession, getCurrentLiveSession, listRecordings, deleteRecordings };
