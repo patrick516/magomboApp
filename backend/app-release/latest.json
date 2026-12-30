@@ -1,4 +1,4 @@
 {
-  "version": "1.1.1",
-  "notes": "End Live now asks before stopping: Save & end, End without saving, or Cancel. Pastors can delete individual past service recordings or delete all of them."
+  "version": "1.1.2",
+  "notes": "Members watch live services inside the app with no Facebook setup needed. Stale Live Now banners now clear themselves, and the viewer closes gracefully when a service ends."
 }
