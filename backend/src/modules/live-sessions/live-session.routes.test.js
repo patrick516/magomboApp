@@ -95,6 +95,7 @@ require.cache[prismaPath] = {
 };
 
 const routes = require('./live-session.routes');
+const service = require('./live-session.service');
 const app = express();
 app.use(express.json());
 app.use('/api/live-sessions', routes);
@@ -125,6 +126,13 @@ beforeEach(() => {
   state.controlDown = false;
   state.controlStatus = 200;
   state.controlBody = {};
+  delete process.env.INGEST_SERVER_URL;
+  delete process.env.INGEST_STREAM_KEY;
+  delete process.env.DEFAULT_PLAYBACK_URL;
+  delete process.env.LIVE_PUBLISH_GRACE_MS;
+  delete process.env.LIVE_PUBLISH_ABSENT_MS;
+  delete process.env.LIVE_SESSION_MAX_HOURS;
+  service._resetPublishStateForTests();
 });
 
 async function get(path, headers = {}) {
@@ -410,4 +418,108 @@ test('DELETE /recordings with a bad start value -> 400', async () => {
   const { status } = await del('/api/live-sessions/recordings?start=', DEVICE);
   assert.equal(status, 400);
   assert.equal(state.controlCalls.length, 0);
+});
+
+// ---- env defaults: in-app watching with ZERO settings rows ----
+
+test('start falls back to INGEST_SERVER_URL env and still hands the phone creds', async () => {
+  process.env.LIVE_BROADCAST_ENABLED = 'true';
+  process.env.INGEST_SERVER_URL = 'rtmp://63.186.175.123:1935/live';
+  process.env.INGEST_STREAM_KEY = '';
+  state.preacher = PASTOR;
+  const { status, body } = await post('/api/live-sessions', {
+    headers: DEVICE, body: { title: 'Sermon' },
+  });
+  assert.equal(status, 201);
+  assert.equal(body.data.rtmpServerUrl, 'rtmp://63.186.175.123:1935/live');
+  assert.equal(body.data.rtmpStreamKey, '');
+  delete process.env.LIVE_BROADCAST_ENABLED;
+});
+
+test('start with nothing configured still creates the session (no creds, no crash)', async () => {
+  process.env.LIVE_BROADCAST_ENABLED = 'true';
+  state.preacher = PASTOR;
+  const { status, body } = await post('/api/live-sessions', {
+    headers: DEVICE, body: { title: 'Sermon' },
+  });
+  assert.equal(status, 201);
+  assert.equal(body.data.rtmpServerUrl, undefined);
+  delete process.env.LIVE_BROADCAST_ENABLED;
+});
+
+test('members get DEFAULT_PLAYBACK_URL env on /current with zero settings rows', async () => {
+  process.env.DEFAULT_PLAYBACK_URL = 'http://63.186.175.123:8888/live/index.m3u8';
+  state.current = {
+    id: 's1', preacherId: 'p1', title: 'Sermon', status: 'LIVE',
+    facebookVideoUrl: null, startedAt: 'x', endedAt: null,
+    preacher: { id: 'p1', name: 'Rev. Test', position: null },
+  };
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.playbackUrl, 'http://63.186.175.123:8888/live/index.m3u8');
+});
+
+// ---- stale LIVE healing: members must never see a phantom banner ----
+
+function liveRow(id, startedAt) {
+  return {
+    id, preacherId: 'p1', title: 'Sermon', status: 'LIVE',
+    facebookVideoUrl: null, startedAt, endedAt: null,
+    preacher: { id: 'p1', name: 'Rev. Test', position: null },
+  };
+}
+
+test('a session LIVE for hours is force-ended and hidden from members', async () => {
+  process.env.LIVE_SESSION_MAX_HOURS = '1';
+  state.current = liveRow('stale-1', new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString());
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data, null, 'stale session must not be served');
+  assert.deepEqual(state.calls.updateMany.where, { id: 'stale-1', status: 'LIVE' });
+  assert.equal(state.calls.updateMany.data.status, 'ENDED');
+});
+
+test('a fresh session with no publisher on our media server is force-ended', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://127.0.0.1:1935/live';
+  process.env.LIVE_PUBLISH_GRACE_MS = '0';
+  process.env.LIVE_PUBLISH_ABSENT_MS = '0';
+  state.controlBody = { items: [{ name: 'live', ready: false }] };
+  state.current = liveRow('stale-2', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data, null, 'nobody is pushing — the banner must go away');
+  assert.deepEqual(state.calls.updateMany.where, { id: 'stale-2', status: 'LIVE' });
+});
+
+test('a session whose stream IS publishing stays visible', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://127.0.0.1:1935/live';
+  process.env.LIVE_PUBLISH_GRACE_MS = '0';
+  state.controlBody = { items: [{ name: 'live', ready: true }] };
+  state.current = liveRow('live-1', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.id, 'live-1');
+  assert.equal(state.calls.updateMany, undefined, 'a healthy session must not be ended');
+});
+
+test('control API down -> the session stays visible (never break watching)', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://127.0.0.1:1935/live';
+  process.env.LIVE_PUBLISH_GRACE_MS = '0';
+  process.env.LIVE_PUBLISH_ABSENT_MS = '0';
+  state.controlDown = true;
+  state.current = liveRow('live-2', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.id, 'live-2');
+  assert.equal(state.calls.updateMany, undefined);
+});
+
+test('an external (non-self-hosted) ingest target is never publisher-checked', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmps://live-api-s.facebook.com:443/rtmp/';
+  process.env.LIVE_PUBLISH_GRACE_MS = '0';
+  state.current = liveRow('live-3', new Date(Date.now() - 3 * 60 * 1000).toISOString());
+  const { status, body } = await get('/api/live-sessions/current', DEVICE);
+  assert.equal(status, 200);
+  assert.equal(body.data.id, 'live-3');
+  assert.equal(state.controlCalls.length, 0, 'no control API call for external ingest');
 });

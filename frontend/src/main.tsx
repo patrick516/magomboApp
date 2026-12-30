@@ -17,6 +17,7 @@ import AppUsers from "./pages/AppUsers";
 import Website from "./pages/Website";
 import SmallGroups from "./pages/SmallGroups";
 import Admins from "./pages/Admins";
+import Streaming from "./pages/Streaming";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -51,6 +52,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/users" element={<AppUsers />} />
                 <Route path="/website" element={<Website />} />
                 <Route path="/small-groups" element={<SmallGroups />} />
+                <Route path="/streaming" element={<Streaming />} />
                 <Route path="/admins" element={<Admins />} />
               </Route>
             </Route>

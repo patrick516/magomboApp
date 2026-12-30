@@ -20,17 +20,22 @@ class CurrentLiveSessionNotifier extends AsyncNotifier<LiveSession?> {
     return _api.getCurrentLiveSession();
   }
 
-  Future<void> _refresh() async {
+  Future<LiveSession?> _refresh() async {
     try {
       final session = await _api.getCurrentLiveSession();
       state = AsyncData(session);
+      return session;
     } catch (_) {
       // Keep the last known state on a failed poll rather than flashing
       // an error banner every 45 seconds on a flaky connection.
+      return state.value;
     }
   }
 
-  Future<void> refreshNow() => _refresh();
+  /// Returns the freshest session (null when nobody is live anymore) so
+  /// callers like the viewer can react immediately instead of waiting for
+  /// the next 45-second poll.
+  Future<LiveSession?> refreshNow() => _refresh();
 }
 
 final currentLiveSessionProvider =

@@ -2,40 +2,76 @@ const liveSessionService = require('./live-session.service');
 const streamSettingsService = require('./stream-settings.service');
 
 // Admin only (authenticateAdmin on the route). Validation messages must
-// never echo the stream key back, even on a bad request. streamKey may be
-// empty (local media server without a secret); playbackUrl is the public
-// HLS address members use to watch inside the app.
-async function updateFacebookSettings(req, res, next) {
+// never echo a key back, even on a bad request.
+//
+// PUT /settings/streaming — where the phone pushes (ingest) + the public
+// HLS address members watch. Empty ingestServerUrl/playbackUrl clear the
+// row so the server env default (INGEST_SERVER_URL / DEFAULT_PLAYBACK_URL)
+// takes over again — in-app watching works with zero configuration.
+async function updateStreamingSettings(req, res, next) {
   try {
-    const { serverUrl, streamKey, playbackUrl } = req.body;
-    if (typeof serverUrl !== 'string' || !serverUrl.trim()) {
-      return res.status(400).json({ success: false, message: 'serverUrl is required' });
+    const { ingestServerUrl, ingestStreamKey, playbackUrl } = req.body;
+    if (ingestServerUrl != null && typeof ingestServerUrl !== 'string') {
+      return res.status(400).json({ success: false, message: 'ingestServerUrl must be a string' });
     }
-    if (streamKey != null && typeof streamKey !== 'string') {
-      return res.status(400).json({ success: false, message: 'streamKey must be a string' });
+    if (ingestStreamKey != null && typeof ingestStreamKey !== 'string') {
+      return res.status(400).json({ success: false, message: 'ingestStreamKey must be a string' });
     }
     if (playbackUrl != null && typeof playbackUrl !== 'string') {
       return res.status(400).json({ success: false, message: 'playbackUrl must be a string' });
     }
-    if (!/^rtmps?:\/\//i.test(serverUrl.trim())) {
-      return res.status(400).json({ success: false, message: 'serverUrl must start with rtmp:// or rtmps://' });
+    const url = (ingestServerUrl || '').trim();
+    if (url && !/^rtmps?:\/\//i.test(url)) {
+      return res.status(400).json({ success: false, message: 'ingestServerUrl must start with rtmp:// or rtmps://' });
     }
     const playback = (playbackUrl || '').trim();
     if (playback && !/^https?:\/\//i.test(playback)) {
       return res.status(400).json({ success: false, message: 'playbackUrl must start with http:// or https://' });
     }
-    const data = await streamSettingsService.updateFacebookSettings({
-      serverUrl: serverUrl.trim(),
-      streamKey: (streamKey || '').trim(),
-      playbackUrl: playback || null,
+    const data = await streamSettingsService.updateStreamSettings({
+      ingestServerUrl: ingestServerUrl === undefined ? undefined : url,
+      ingestStreamKey:
+        ingestStreamKey === undefined ? undefined : (ingestStreamKey || '').trim(),
+      playbackUrl: playbackUrl === undefined ? undefined : playback || null,
     });
     res.json({ success: true, data });
   } catch (err) { next(err); }
 }
 
-async function getFacebookSettings(req, res, next) {
+async function getStreamingSettings(req, res, next) {
   try {
-    const data = await streamSettingsService.getFacebookSettingsMasked();
+    const data = await streamSettingsService.getStreamSettingsMasked();
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+}
+
+// PUT /settings/relay — dormant Facebook relay target. Empty relayUrl
+// disables the relay; members watching inside the app are never affected.
+async function updateRelaySettings(req, res, next) {
+  try {
+    const { relayUrl, relayStreamKey } = req.body;
+    if (relayUrl != null && typeof relayUrl !== 'string') {
+      return res.status(400).json({ success: false, message: 'relayUrl must be a string' });
+    }
+    if (relayStreamKey != null && typeof relayStreamKey !== 'string') {
+      return res.status(400).json({ success: false, message: 'relayStreamKey must be a string' });
+    }
+    const url = (relayUrl || '').trim();
+    if (url && !/^rtmps?:\/\//i.test(url)) {
+      return res.status(400).json({ success: false, message: 'relayUrl must start with rtmp:// or rtmps://' });
+    }
+    const data = await streamSettingsService.updateRelaySettings({
+      relayUrl: relayUrl === undefined ? undefined : url,
+      relayStreamKey:
+        relayStreamKey === undefined ? undefined : (relayStreamKey || '').trim(),
+    });
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+}
+
+async function getRelaySettings(req, res, next) {
+  try {
+    const data = await streamSettingsService.getRelaySettingsMasked();
     res.json({ success: true, data });
   } catch (err) { next(err); }
 }
@@ -110,6 +146,8 @@ module.exports = {
   getCurrentLiveSession,
   listRecordings,
   deleteRecordings,
-  updateFacebookSettings,
-  getFacebookSettings,
+  updateStreamingSettings,
+  getStreamingSettings,
+  updateRelaySettings,
+  getRelaySettings,
 };

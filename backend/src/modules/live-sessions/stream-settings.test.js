@@ -1,6 +1,7 @@
 // Stream-settings security tests: admin-only, encrypted at rest, masked
-// read, and the key never appearing in member responses or error bodies.
-// Run: node --test src/modules/live-sessions/
+// read, env fallbacks (in-app watching with zero config), the dormant
+// Facebook relay, and the key never appearing in member responses or
+// error bodies. Run: node --test src/modules/live-sessions/
 process.env.JWT_SECRET = 'test-secret';
 delete process.env.LIVE_BROADCAST_ENABLED;
 
@@ -32,6 +33,13 @@ const prismaStub = {
       const value = args.update.value ?? args.create.value;
       state.settings.set(key, value);
       return { key, value };
+    },
+    deleteMany: async (args) => {
+      let count = 0;
+      for (const key of [args.where.key]) {
+        if (state.settings.delete(key)) count += 1;
+      }
+      return { count };
     },
     findUnique: async (args) =>
       state.settings.has(args.where.key)
@@ -93,8 +101,16 @@ beforeEach(() => {
   state.preacher = PASTOR;
   state.calls = {};
   delete process.env.LIVE_BROADCAST_ENABLED;
+  delete process.env.INGEST_SERVER_URL;
+  delete process.env.INGEST_STREAM_KEY;
+  delete process.env.DEFAULT_PLAYBACK_URL;
 });
-afterEach(() => delete process.env.LIVE_BROADCAST_ENABLED);
+afterEach(() => {
+  delete process.env.LIVE_BROADCAST_ENABLED;
+  delete process.env.INGEST_SERVER_URL;
+  delete process.env.INGEST_STREAM_KEY;
+  delete process.env.DEFAULT_PLAYBACK_URL;
+});
 
 async function req(path, { method = 'GET', headers = {}, body } = {}) {
   const res = await fetch(base + path, {
@@ -107,29 +123,29 @@ async function req(path, { method = 'GET', headers = {}, body } = {}) {
 }
 
 async function configureSettings() {
-  return req('/api/live-sessions/settings/facebook', {
+  return req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: adminAuth(),
     body: {
-      serverUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-      streamKey: SECRET_KEY,
+      ingestServerUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+      ingestStreamKey: SECRET_KEY,
     },
   });
 }
 
 test('PUT settings rejects callers without an admin token', async () => {
-  const { status } = await req('/api/live-sessions/settings/facebook', {
+  const { status } = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
-    body: { serverUrl: 'rtmps://x/rtmp/', streamKey: SECRET_KEY },
+    body: { ingestServerUrl: 'rtmps://x/rtmp/', ingestStreamKey: SECRET_KEY },
   });
   assert.equal(status, 401);
 });
 
 test('PUT settings rejects a bad admin token', async () => {
-  const { status } = await req('/api/live-sessions/settings/facebook', {
+  const { status } = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: { Authorization: 'Bearer nope' },
-    body: { serverUrl: 'rtmps://x/rtmp/', streamKey: SECRET_KEY },
+    body: { ingestServerUrl: 'rtmps://x/rtmp/', ingestStreamKey: SECRET_KEY },
   });
   assert.equal(status, 401);
 });
@@ -138,7 +154,7 @@ test('PUT settings encrypts the key at rest and masks it in the response', async
   const { status, text } = await configureSettings();
   assert.equal(status, 200);
 
-  const stored = state.settings.get('facebook_stream_key');
+  const stored = state.settings.get('ingest_stream_key');
   assert.ok(stored, 'key row was written');
   assert.ok(!stored.includes(SECRET_KEY), 'plaintext key stored in DB!');
   assert.ok(!stored.includes('EAABsb'), 'plaintext prefix stored in DB!');
@@ -149,11 +165,11 @@ test('PUT settings encrypts the key at rest and masks it in the response', async
   assert.ok(text.includes('••••'), 'masked form expected');
 });
 
-test('PUT settings rejects a non-RTMP server URL without echoing the key', async () => {
-  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+test('PUT settings rejects a non-RTMP ingest URL without echoing the key', async () => {
+  const { status, text } = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: adminAuth(),
-    body: { serverUrl: 'https://not-rtmp.example', streamKey: SECRET_KEY },
+    body: { ingestServerUrl: 'https://not-rtmp.example', ingestStreamKey: SECRET_KEY },
   });
   assert.equal(status, 400);
   assert.ok(!text.includes(SECRET_KEY), 'key echoed in error message');
@@ -161,17 +177,18 @@ test('PUT settings rejects a non-RTMP server URL without echoing the key', async
 
 test('GET settings returns the key masked, never in full', async () => {
   await configureSettings();
-  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+  const { status, text } = await req('/api/live-sessions/settings/streaming', {
     headers: adminAuth(),
   });
   assert.equal(status, 200);
   assert.ok(!text.includes(SECRET_KEY), 'full key in GET response');
   assert.ok(text.includes(SECRET_KEY.slice(-4)), 'last 4 chars expected in mask');
-  assert.ok(text.includes('rtmps://live-api-s.facebook.com'), 'server url should be readable');
+  assert.ok(text.includes('rtmps://live-api-s.facebook.com'), 'ingest url should be readable');
+  assert.equal(JSON.parse(text).data.ingestSource, 'settings');
 });
 
 test('GET settings rejects callers without an admin token', async () => {
-  const { status } = await req('/api/live-sessions/settings/facebook');
+  const { status } = await req('/api/live-sessions/settings/streaming');
   assert.equal(status, 401);
 });
 
@@ -223,27 +240,32 @@ test('service select for /current never asks the DB for secret-like fields', asy
   }
 });
 
-test('PUT settings accepts an empty streamKey (local media server, no secret)', async () => {
-  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+test('PUT settings accepts an empty stream key (local media server, no secret)', async () => {
+  const { status, text } = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: adminAuth(),
-    body: { serverUrl: 'rtmp://63.186.175.123:1935/live', streamKey: '' },
+    body: { ingestServerUrl: 'rtmp://63.186.175.123:1935/live', ingestStreamKey: '' },
   });
   assert.equal(status, 200);
-  assert.ok(text.includes('"streamKeyMasked":""'), 'empty mask expected');
+  assert.ok(text.includes('"ingestStreamKeyMasked":""'), 'empty mask expected');
 });
 
 test('playbackUrl round-trips: saved by admin, masked GET, exposed to members', async () => {
   const playback = 'http://63.186.175.123:8888/live/index.m3u8';
-  const put = await req('/api/live-sessions/settings/facebook', {
+  const put = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: adminAuth(),
-    body: { serverUrl: 'rtmp://63.186.175.123:1935/live', streamKey: '', playbackUrl: playback },
+    body: {
+      ingestServerUrl: 'rtmp://63.186.175.123:1935/live',
+      ingestStreamKey: '',
+      playbackUrl: playback,
+    },
   });
   assert.equal(put.status, 200);
 
-  const get = await req('/api/live-sessions/settings/facebook', { headers: adminAuth() });
+  const get = await req('/api/live-sessions/settings/streaming', { headers: adminAuth() });
   assert.equal(get.body.data.playbackUrl, playback);
+  assert.equal(get.body.data.playbackSource, 'settings');
 
   process.env.LIVE_BROADCAST_ENABLED = 'true';
   state.current = {
@@ -257,10 +279,140 @@ test('playbackUrl round-trips: saved by admin, masked GET, exposed to members', 
 });
 
 test('PUT settings rejects a non-http playbackUrl without echoing the key', async () => {
-  const { status, text } = await req('/api/live-sessions/settings/facebook', {
+  const { status, text } = await req('/api/live-sessions/settings/streaming', {
     method: 'PUT',
     headers: adminAuth(),
-    body: { serverUrl: 'rtmp://x:1935/live', streamKey: SECRET_KEY, playbackUrl: 'javascript:alert(1)' },
+    body: {
+      ingestServerUrl: 'rtmp://x:1935/live',
+      ingestStreamKey: SECRET_KEY,
+      playbackUrl: 'javascript:alert(1)',
+    },
+  });
+  assert.equal(status, 400);
+  assert.ok(!text.includes(SECRET_KEY), 'key echoed in error message');
+});
+
+// ---- env fallbacks: in-app watching works with ZERO saved settings ----
+
+test('start falls back to INGEST_SERVER_URL env when no settings rows exist', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://63.186.175.123:1935/live';
+  process.env.INGEST_STREAM_KEY = '';
+  process.env.LIVE_BROADCAST_ENABLED = 'true';
+  const { status, body } = await req('/api/live-sessions', {
+    method: 'POST',
+    headers: DEVICE,
+    body: { title: 'Sermon' },
+  });
+  assert.equal(status, 201);
+  assert.equal(body.data.rtmpServerUrl, 'rtmp://63.186.175.123:1935/live');
+  assert.equal(body.data.rtmpStreamKey, '');
+});
+
+test('members get DEFAULT_PLAYBACK_URL env with zero settings rows', async () => {
+  process.env.DEFAULT_PLAYBACK_URL = 'http://63.186.175.123:8888/live/index.m3u8';
+  state.current = {
+    id: 's1', preacherId: 'preacher-1', title: 'Sermon', status: 'LIVE',
+    facebookVideoUrl: null, startedAt: 'x', endedAt: null,
+    preacher: { id: 'preacher-1', name: 'Rev. Test', position: null },
+  };
+  const { status, body } = await req('/api/live-sessions/current', { headers: DEVICE });
+  assert.equal(status, 200);
+  assert.equal(body.data.playbackUrl, 'http://63.186.175.123:8888/live/index.m3u8');
+});
+
+test('GET settings reports env as the source when nothing is saved', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://63.186.175.123:1935/live';
+  process.env.DEFAULT_PLAYBACK_URL = 'http://63.186.175.123:8888/live/index.m3u8';
+  const { status, body } = await req('/api/live-sessions/settings/streaming', {
+    headers: adminAuth(),
+  });
+  assert.equal(status, 200);
+  assert.equal(body.data.ingestSource, 'env');
+  assert.equal(body.data.playbackSource, 'env');
+  assert.equal(body.data.ingestServerUrl, 'rtmp://63.186.175.123:1935/live');
+});
+
+test('clearing the saved rows (empty strings) falls back to env again', async () => {
+  process.env.INGEST_SERVER_URL = 'rtmp://env-default:1935/live';
+  const put = await req('/api/live-sessions/settings/streaming', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { ingestServerUrl: 'rtmp://custom:1935/live', ingestStreamKey: 'k1' },
+  });
+  assert.equal(put.status, 200);
+  assert.equal(put.body.data.ingestSource, 'settings');
+
+  const clear = await req('/api/live-sessions/settings/streaming', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { ingestServerUrl: '', ingestStreamKey: '' },
+  });
+  assert.equal(clear.status, 200);
+  assert.equal(clear.body.data.ingestSource, 'env');
+  assert.equal(clear.body.data.ingestServerUrl, 'rtmp://env-default:1935/live');
+  assert.ok(!state.settings.has('ingest_server_url'), 'row should be cleared');
+  assert.ok(!state.settings.has('ingest_stream_key'), 'key row should be cleared');
+});
+
+// ---- Facebook relay settings (dormant until configured) ----
+
+test('relay GET is disabled by default and rejects non-admin callers', async () => {
+  const anon = await req('/api/live-sessions/settings/relay');
+  assert.equal(anon.status, 401);
+
+  const { status, body } = await req('/api/live-sessions/settings/relay', {
+    headers: adminAuth(),
+  });
+  assert.equal(status, 200);
+  assert.equal(body.data.enabled, false);
+  assert.equal(body.data.relayUrl, null);
+});
+
+test('relay PUT stores an encrypted key and masks it on GET', async () => {
+  const put = await req('/api/live-sessions/settings/relay', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: {
+      relayUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+      relayStreamKey: SECRET_KEY,
+    },
+  });
+  assert.equal(put.status, 200);
+  assert.equal(put.body.data.enabled, true);
+  assert.ok(!put.text.includes(SECRET_KEY), 'full relay key leaked');
+
+  const stored = state.settings.get('facebook_relay_stream_key');
+  assert.ok(stored && !stored.includes(SECRET_KEY), 'relay key must be encrypted at rest');
+
+  const get = await req('/api/live-sessions/settings/relay', { headers: adminAuth() });
+  assert.ok(!get.text.includes(SECRET_KEY), 'full relay key in GET');
+  assert.ok(get.text.includes(SECRET_KEY.slice(-4)), 'masked relay key expected');
+  assert.equal(get.body.data.relayUrl, 'rtmps://live-api-s.facebook.com:443/rtmp/');
+  assert.equal(get.body.data.enabled, true);
+});
+
+test('relay PUT with an empty URL disables the relay and clears the rows', async () => {
+  await req('/api/live-sessions/settings/relay', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { relayUrl: 'rtmps://x/rtmp/', relayStreamKey: SECRET_KEY },
+  });
+  const clear = await req('/api/live-sessions/settings/relay', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { relayUrl: '', relayStreamKey: '' },
+  });
+  assert.equal(clear.status, 200);
+  assert.equal(clear.body.data.enabled, false);
+  assert.ok(!state.settings.has('facebook_relay_url'));
+  assert.ok(!state.settings.has('facebook_relay_stream_key'));
+});
+
+test('relay PUT rejects a non-RTMP URL without echoing the key', async () => {
+  const { status, text } = await req('/api/live-sessions/settings/relay', {
+    method: 'PUT',
+    headers: adminAuth(),
+    body: { relayUrl: 'https://not-rtmp.example', relayStreamKey: SECRET_KEY },
   });
   assert.equal(status, 400);
   assert.ok(!text.includes(SECRET_KEY), 'key echoed in error message');

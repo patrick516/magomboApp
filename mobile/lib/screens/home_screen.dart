@@ -27,11 +27,37 @@ import 'notifications_screen.dart';
 import 'pastor_testimonies_screen.dart';
 import 'testimonies_screen.dart';
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Coming back to the app: drop a stale LIVE banner immediately instead
+    // of waiting up to 45s for the next poll.
+    if (state == AppLifecycleState.resumed) {
+      ref.read(currentLiveSessionProvider.notifier).refreshNow();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final appModeAsync = ref.watch(appModeProvider);
     final isPastor = appModeAsync.value == AppMode.pastor;
     final selectedPreacher = ref.watch(selectedPreacherProvider);

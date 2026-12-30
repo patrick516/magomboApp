@@ -131,15 +131,15 @@ class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
               controller: _facebookLinkController,
               keyboardType: TextInputType.url,
               decoration: const InputDecoration(
-                labelText: 'Facebook live video link (optional)',
-                hintText: 'Paste it after you start the Facebook live',
+                labelText: 'Facebook video link (optional)',
+                hintText: 'Only if you also want a Watch on Facebook button',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 6),
             const Text(
-              'Start your Facebook live first, then paste the video link here. '
-              'Members tap the Live Now banner to watch it.',
+              'Members watch inside the app automatically — Facebook is not '
+              'needed. Paste the link only to add a Facebook button for viewers.',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 24),

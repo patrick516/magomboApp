@@ -10,6 +10,7 @@ import {
   Globe,
   Users,
   ShieldCheck,
+  Radio,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ const navItems = [
   { to: "/donations", label: "Donations", icon: HandCoins },
   { to: "/users", label: "App Users", icon: Smartphone },
   { to: "/website", label: "Website", icon: Globe },
+  { to: "/streaming", label: "Streaming", icon: Radio },
   { to: "/admins", label: "Portal Admins", icon: ShieldCheck, superAdminOnly: true },
 ];
 

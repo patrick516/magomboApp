@@ -231,7 +231,10 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
   }
 
   List<Widget> _statusPreview(LiveSession? session) {
+    // In-app watching never depends on Facebook: members watch the HLS
+    // stream regardless of any Facebook link or relay configuration.
     final notConfigured = _flagOn && session?.rtmpServerUrl == null;
+    final canWatchInApp = session?.playbackUrl != null;
     return [
       Container(
         height: 180,
@@ -244,21 +247,16 @@ class _LiveBroadcastScreenState extends ConsumerState<LiveBroadcastScreen> {
             padding: const EdgeInsets.all(16),
             child: Text(
               notConfigured
-                  ? 'Live streaming is not configured yet.\nAsk the admin to save the Facebook stream settings.'
-                  : 'You are live.\nMembers can see the Live Now banner.',
+                  ? 'Live streaming is not set up on the server yet.\nMembers can watch as soon as it is.'
+                  : canWatchInApp
+                      ? 'You are live.\nMembers are watching inside the app.'
+                      : 'You are live.\nMembers will see the Live Now banner.',
               textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white54, fontSize: 13),
             ),
           ),
         ),
       ),
-      if (session?.facebookVideoUrl == null) ...[
-        const SizedBox(height: 8),
-        const Text(
-          'No Facebook video link yet — members will see "link coming".',
-          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        ),
-      ],
     ];
   }
 

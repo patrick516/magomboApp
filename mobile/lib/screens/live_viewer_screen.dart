@@ -1,21 +1,54 @@
 // lib/screens/live_viewer_screen.dart
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/app_colors.dart';
 import '../models/live_session.dart';
+import '../providers/live_session_provider.dart';
 import 'live_hls_player.dart';
 
 /// Members watch here. Priority: in-app HLS player (self-hosted stream),
 /// then the pastor's Facebook link, then a "coming soon" placeholder.
-class LiveViewerScreen extends StatelessWidget {
+/// The session is re-checked on open so a banner tapped just as the
+/// service ended closes gracefully instead of playing a dead stream.
+class LiveViewerScreen extends ConsumerStatefulWidget {
   final LiveSession session;
 
   const LiveViewerScreen({super.key, required this.session});
 
+  @override
+  ConsumerState<LiveViewerScreen> createState() => _LiveViewerScreenState();
+}
+
+class _LiveViewerScreenState extends ConsumerState<LiveViewerScreen> {
+  late LiveSession _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = widget.session;
+    Future.microtask(_refreshSession);
+  }
+
+  Future<void> _refreshSession() async {
+    final fresh = await ref.read(currentLiveSessionProvider.notifier).refreshNow();
+    if (!mounted) return;
+    if (fresh == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The live service has ended.')),
+      );
+      Navigator.pop(context);
+      return;
+    }
+    if (fresh.id != _session.id) {
+      setState(() => _session = fresh);
+    }
+  }
+
   Future<void> _watchOnFacebook(BuildContext context) async {
-    if (session.facebookVideoUrl == null) return;
-    final uri = Uri.parse(session.facebookVideoUrl!);
+    if (_session.facebookVideoUrl == null) return;
+    final uri = Uri.parse(_session.facebookVideoUrl!);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (context.mounted) {
@@ -27,6 +60,7 @@ class LiveViewerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = _session;
     final hasPlayer = session.playbackUrl != null;
     final hasLink = session.facebookVideoUrl != null;
 
