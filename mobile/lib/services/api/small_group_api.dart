@@ -1,6 +1,7 @@
 // lib/services/api/small_group_api.dart
 
 import '../api_service.dart';
+import 'device_auth.dart';
 import '../../models/small_group.dart';
 
 class SmallGroupApi {
@@ -19,14 +20,24 @@ class SmallGroupApi {
     return SmallGroup.fromJson(response.data['data']);
   }
 
+  /// Throws DioException(409) with `currentGroup` in the body when the
+  /// device already belongs to a different exclusive group.
   Future<void> joinGroup(String id, {required String deviceId, required String memberName}) async {
-    await _dio.post('/small-groups/$id/join', data: {
-      'deviceId': deviceId,
-      'memberName': memberName,
-    });
+    await _dio.post(
+      '/small-groups/$id/join',
+      data: {
+        'deviceId': deviceId,
+        'memberName': memberName,
+      },
+      options: await deviceOptions(),
+    );
   }
 
   Future<void> leaveGroup(String id, {required String deviceId}) async {
-    await _dio.post('/small-groups/$id/leave', data: {'deviceId': deviceId});
+    await _dio.post(
+      '/small-groups/$id/leave',
+      data: {'deviceId': deviceId},
+      options: await deviceOptions(),
+    );
   }
 }

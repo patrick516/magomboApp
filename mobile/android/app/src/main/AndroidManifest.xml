@@ -1,7 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- OTA self-update: lets the app hand a downloaded APK to the system
+         installer (the user still confirms on the system sheet). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- These libraries declare minSdk 24 but guard newer APIs at runtime;
+         relax the manifest merger so the app installs on Android 6.0+. -->
+    <uses-sdk
+        tools:overrideLibrary="com.ryanheise.audio_session,dev.fluttercommunity.plus.wakelock,io.flutter.plugins.sharedpreferences,io.flutter.plugins.urllauncher,io.flutter.plugins.videoplayer,xyz.canardoux.fluttersound,com.github.canardoux" />
     <application
         android:label="MagomboApp"
         android:name="${applicationName}"
@@ -35,6 +43,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+
+        <!-- Serves the OTA-downloaded APK (app-external storage/updates/...)
+             to the system package installer. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

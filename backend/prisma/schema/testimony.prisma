@@ -9,7 +9,12 @@ model Testimony {
   authorName  String?         @map("author_name")
   isAnonymous Boolean         @default(false) @map("is_anonymous")
   message     String
-  status      TestimonyStatus @default(PENDING)
+  // Kept for backward compatibility; new testimonies are created APPROVED
+  // (instant publish). The member list filters on archivedAt instead.
+  status      TestimonyStatus @default(APPROVED)
+  // Global pastoral state: any pastor's action applies for all pastors.
+  readAt      DateTime?       @map("read_at")
+  archivedAt  DateTime?       @map("archived_at")
   deviceId    String?         @map("device_id")
   createdAt   DateTime        @default(now()) @map("created_at")
 

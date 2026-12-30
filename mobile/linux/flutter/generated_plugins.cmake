@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   flutter_sound
+  printing
   url_launcher_linux
 )
 

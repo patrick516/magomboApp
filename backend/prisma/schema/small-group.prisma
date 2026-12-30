@@ -6,6 +6,9 @@ model SmallGroup {
   meetingTime String?  @map("meeting_time")
   location    String?
   leaderName  String?  @map("leader_name")
+  // Exclusive groups (Youth/Women/Men): a device may belong to only ONE
+  // exclusive group. "All Church Members" stays false (open to everyone).
+  isExclusive Boolean  @default(false) @map("is_exclusive")
   createdAt   DateTime @default(now()) @map("created_at")
 
   memberships GroupMembership[]

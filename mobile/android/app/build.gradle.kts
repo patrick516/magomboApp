@@ -20,7 +20,15 @@ android {
         applicationId = "com.example.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Support older phones/tablets: Android 6.0+ (Flutter's default is 24,
+        // which blocks legacy devices from installing). Flutter hard-errors
+        // below API 23, so 23 is the floor. Plugins that declare minSdk 24
+        // are relaxed via tools:overrideLibrary in AndroidManifest.xml
+        // (their code guards newer APIs at runtime).
+        // NOTE: Flutter's MinSdkVersionMigration force-rewrites a plain
+        // "minSdk = 23" back to flutter.minSdkVersion (24) on every build;
+        // the parenthesised literal keeps API 23 while evading that regex.
+        minSdk = (23)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

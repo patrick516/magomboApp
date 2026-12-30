@@ -13,6 +13,7 @@ import Sermons from "./pages/Sermons";
 import Donations from "./pages/Donations";
 import AppUsers from "./pages/AppUsers";
 import Website from "./pages/Website";
+import SmallGroups from "./pages/SmallGroups";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,6 +43,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/donations" element={<Donations />} />
                 <Route path="/users" element={<AppUsers />} />
                 <Route path="/website" element={<Website />} />
+                <Route path="/small-groups" element={<SmallGroups />} />
               </Route>
             </Route>
           </Routes>

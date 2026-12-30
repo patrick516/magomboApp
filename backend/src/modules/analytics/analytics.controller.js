@@ -41,9 +41,26 @@ async function getDeviceStats(req, res, next) {
   }
 }
 
+async function getMonthlyReport(req, res, next) {
+  try {
+    const now = new Date();
+    const defaultMonth = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const report = await analyticsService.getMonthlyReport(
+      req.query.month || defaultMonth,
+    );
+    res.json({ success: true, data: report });
+  } catch (err) {
+    if (err.status === 400) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next(err);
+  }
+}
+
 module.exports = {
   getOverview,
   getActivityOverTime,
   getRecentActivity,
   getDeviceStats,
+  getMonthlyReport,
 };

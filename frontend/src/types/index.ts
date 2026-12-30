@@ -136,6 +136,19 @@ export interface SiteBanner {
   active?: boolean;
 }
 
+export interface SmallGroup {
+  id: string;
+  name: string;
+  description: string | null;
+  meetingDay: string | null;
+  meetingTime: string | null;
+  location: string | null;
+  leaderName: string | null;
+  isExclusive: boolean;
+  _count?: { memberships: number };
+  createdAt: string;
+}
+
 export interface Announcement {
   id: string;
   title: string;

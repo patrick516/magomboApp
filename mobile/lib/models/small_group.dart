@@ -10,6 +10,8 @@ class SmallGroup {
   final String? leaderName;
   final int memberCount;
   final bool isMember;
+  /// Exclusive groups (Youth/Women/Men): a member may join only ONE.
+  final bool isExclusive;
 
   SmallGroup({
     required this.id,
@@ -21,6 +23,7 @@ class SmallGroup {
     this.leaderName,
     this.memberCount = 0,
     this.isMember = false,
+    this.isExclusive = false,
   });
 
   factory SmallGroup.fromJson(Map<String, dynamic> json) => SmallGroup(
@@ -33,5 +36,6 @@ class SmallGroup {
         leaderName: json['leaderName'] as String?,
         memberCount: json['_count']?['memberships'] as int? ?? 0,
         isMember: json['isMember'] as bool? ?? false,
+        isExclusive: json['isExclusive'] as bool? ?? false,
       );
 }

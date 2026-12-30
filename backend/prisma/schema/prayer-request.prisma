@@ -1,5 +1,6 @@
 enum PrayerRequestStatus {
   NEW
+  CHECKED
   PRAYED_FOR
 }
 
@@ -9,6 +10,10 @@ model PrayerRequest {
   isAnonymous   Boolean             @default(false) @map("is_anonymous")
   message       String
   status        PrayerRequestStatus @default(NEW)
+  // Set when a pastor claims the request (status -> CHECKED) so other
+  // pastors see who is already praying on it and don't duplicate work.
+  claimedBy     String?             @map("claimed_by")
+  claimedAt     DateTime?           @map("claimed_at")
   deviceId      String?             @map("device_id")
   createdAt     DateTime            @default(now()) @map("created_at")
 

@@ -7,6 +7,9 @@ class Testimony {
   final String message;
   final String? createdAt;
   final String? deviceId;
+  /// Global pastoral state — any pastor's read applies to all pastors.
+  final String? readAt;
+  final String? archivedAt;
 
   Testimony({
     this.id,
@@ -15,7 +18,12 @@ class Testimony {
     required this.message,
     this.createdAt,
     this.deviceId,
+    this.readAt,
+    this.archivedAt,
   });
+
+  bool get isRead => readAt != null;
+  bool get isArchived => archivedAt != null;
 
   Map<String, dynamic> toJson() => {
         'message': message,
@@ -30,5 +38,7 @@ class Testimony {
         isAnonymous: json['isAnonymous'] as bool? ?? false,
         message: json['message'] as String,
         createdAt: json['createdAt'] as String?,
+        readAt: json['readAt'] as String?,
+        archivedAt: json['archivedAt'] as String?,
       );
 }

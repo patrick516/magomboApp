@@ -17,3 +17,5 @@ uploads/
 
 # Operating system files
 .DS_Store
+# OTA release artifacts (upload to VPS; never commit)
+/app-release/*.apk

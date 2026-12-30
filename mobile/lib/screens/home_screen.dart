@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_colors.dart';
 import '../providers/app_mode_provider.dart';
+import '../providers/content_provider.dart';
+import '../providers/ota_provider.dart';
 import '../providers/preacher_provider.dart';
 import '../providers/preacher_stats_provider.dart';
 import '../providers/sync_provider.dart';
 import '../providers/live_session_provider.dart';
+import '../services/ota_service.dart';
 import '../widgets/preacher_picker_sheet.dart';
 import 'setup_screen.dart';
 import 'donation_screen.dart';
-import 'coming_soon_screen.dart';
 import 'sermons_theme_list_screen.dart';
 import 'go_live_setup_screen.dart';
 import 'live_viewer_screen.dart';
@@ -19,6 +21,10 @@ import 'past_services_screen.dart';
 import 'announcements_screen.dart';
 import 'small_groups_screen.dart';
 import 'prayer_request_screen.dart';
+import 'prayer_requests_screen.dart';
+import 'insights_screen.dart';
+import 'notifications_screen.dart';
+import 'pastor_testimonies_screen.dart';
 import 'testimonies_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -30,19 +36,33 @@ class HomeScreen extends ConsumerWidget {
     final isPastor = appModeAsync.value == AppMode.pastor;
     final selectedPreacher = ref.watch(selectedPreacherProvider);
     final syncState = ref.watch(syncProvider);
+    final unreadCount = ref.watch(unreadNotificationsProvider).value ?? 0;
+    final ota = ref.watch(otaProvider);
+
+    // Kick off the background update check once per home session.
+    Future.microtask(() => ref.read(otaProvider.notifier).check());
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Magombo App'),
         actions: [
           IconButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const ComingSoonScreen(title: 'Notifications'),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+              );
+              ref.invalidate(notificationsProvider);
+            },
+            icon: Badge(
+              isLabelVisible: unreadCount > 0,
+              label: Text(
+                unreadCount > 99 ? '99+' : '$unreadCount',
+                style: const TextStyle(fontSize: 9, color: Colors.white),
               ),
+              backgroundColor: AppColors.error,
+              child: const Icon(Icons.notifications_outlined, color: Colors.white),
             ),
-            icon: const Icon(Icons.notifications_outlined, color: Colors.white),
             tooltip: 'Notifications',
           ),
           IconButton(
@@ -101,6 +121,8 @@ class HomeScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (ota.status == OtaStatus.downloading || ota.status == OtaStatus.ready)
+                _OtaBanner(state: ota),
               if (syncState == SyncState.syncing)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 12),
@@ -208,7 +230,15 @@ class HomeScreen extends ConsumerWidget {
                       label: 'Prayer Requests',
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ComingSoonScreen(title: 'Prayer Requests')),
+                        MaterialPageRoute(builder: (_) => const PrayerRequestsScreen()),
+                      ),
+                    ),
+                    _ManageTile(
+                      icon: Icons.chat_bubble_outline,
+                      label: 'Testimonies',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const PastorTestimoniesScreen()),
                       ),
                     ),
                     _ManageTile(
@@ -216,7 +246,7 @@ class HomeScreen extends ConsumerWidget {
                       label: 'Insights',
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ComingSoonScreen(title: 'Insights')),
+                        MaterialPageRoute(builder: (_) => const InsightsScreen()),
                       ),
                     ),
                   ],
@@ -570,6 +600,88 @@ class _ManageTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Background OTA banner: progress while the APK downloads, then an
+/// Install action that hands the file to the system installer.
+class _OtaBanner extends ConsumerWidget {
+  final OtaState state;
+  const _OtaBanner({required this.state});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ready = state.status == OtaStatus.ready;
+    final percent = (state.progress * 100).clamp(0, 100).toStringAsFixed(0);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.system_update_alt, color: AppColors.accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  ready
+                      ? 'Update ${state.update?.version ?? ''} is ready to install'
+                      : 'Downloading update ${state.update?.version ?? ''}… $percent%',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => ref.read(otaProvider.notifier).dismiss(),
+                child: const Icon(Icons.close, color: Colors.white70, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (!ready)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: state.progress > 0 ? state.progress : null,
+                minHeight: 5,
+                color: AppColors.accent,
+                backgroundColor: Colors.white24,
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () async {
+                  final file = state.file;
+                  if (file == null) return;
+                  try {
+                    await OtaService.install(file);
+                  } catch (_) {
+                    // Installer unavailable — the APK stays on disk for the
+                    // next attempt.
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+                child: const Text('Install update', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
+        ],
       ),
     );
   }

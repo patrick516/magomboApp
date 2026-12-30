@@ -1,0 +1,17 @@
+// Lightweight in-app notifications (bell icon). No push/FCM — the app
+// polls GET /api/notifications when the home screen loads / resumes.
+model Notification {
+  id        String    @id @default(uuid())
+  deviceId  String    @map("device_id")
+  // GROUP_JOIN | PRAYER_REQUEST | PRAYER_CLAIMED
+  type      String
+  title     String
+  body      String
+  // Optional reference id (group id, prayer request id) for deep-linking.
+  refId     String?   @map("ref_id")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([deviceId, createdAt])
+  @@map("notifications")
+}

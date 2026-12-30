@@ -1,6 +1,7 @@
 // lib/services/api/group_post_api.dart
 
 import '../api_service.dart';
+import 'device_auth.dart';
 import '../../models/group_post.dart';
 
 class GroupPostApi {
@@ -14,19 +15,27 @@ class GroupPostApi {
 
   Future<void> createPost(String groupId,
       {required String deviceId, required String authorName, required String message}) async {
-    await _dio.post('/small-groups/$groupId/posts', data: {
-      'deviceId': deviceId,
-      'authorName': authorName,
-      'message': message,
-    });
+    await _dio.post(
+      '/small-groups/$groupId/posts',
+      data: {
+        'deviceId': deviceId,
+        'authorName': authorName,
+        'message': message,
+      },
+      options: await deviceOptions(),
+    );
   }
 
   Future<void> createComment(String groupId, String postId,
       {required String deviceId, required String authorName, required String message}) async {
-    await _dio.post('/small-groups/$groupId/posts/$postId/comments', data: {
-      'deviceId': deviceId,
-      'authorName': authorName,
-      'message': message,
-    });
+    await _dio.post(
+      '/small-groups/$groupId/posts/$postId/comments',
+      data: {
+        'deviceId': deviceId,
+        'authorName': authorName,
+        'message': message,
+      },
+      options: await deviceOptions(),
+    );
   }
 }

@@ -73,7 +73,7 @@ class _TestimonySubmitScreenState extends State<TestimonySubmitScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Your testimony will be reviewed before it appears publicly.',
+                'Your testimony will be shared with the church immediately.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 16),
@@ -96,7 +96,7 @@ class _TestimonySubmitScreenState extends State<TestimonySubmitScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
-                    'Thank you for sharing! It will appear here once approved.',
+                    'Thank you! Your testimony is now visible to the church.',
                     style: TextStyle(color: AppColors.success),
                   ),
                 ),

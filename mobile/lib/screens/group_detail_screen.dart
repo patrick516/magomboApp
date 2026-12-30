@@ -1,9 +1,11 @@
 // lib/screens/group_detail_screen.dart
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_colors.dart';
 import '../models/group_post.dart';
+import '../providers/content_provider.dart';
 import '../providers/group_detail_provider.dart';
 import '../services/api/small_group_api.dart';
 import '../services/api/group_post_api.dart';
@@ -76,9 +78,44 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
           setState(() => _busy = false);
           return;
         }
-        await _groupApi.joinGroup(widget.groupId, deviceId: deviceId, memberName: name);
+        try {
+          await _groupApi.joinGroup(widget.groupId, deviceId: deviceId, memberName: name);
+        } on DioException catch (e) {
+          // Exclusive group: this device already belongs to a different one.
+          if (e.response?.statusCode != 409) rethrow;
+          final current = (e.response?.data as Map?)?['currentGroup'] as Map?;
+          if (current == null) rethrow;
+
+          final switchTo = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('One group at a time'),
+              content: Text(
+                'You already belong to ${current['name']}. '
+                'Would you like to leave it and join this group instead?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Leave & join', style: TextStyle(color: AppColors.accent)),
+                ),
+              ],
+            ),
+          );
+          if (switchTo != true) {
+            setState(() => _busy = false);
+            return;
+          }
+          await _groupApi.leaveGroup(current['id'] as String, deviceId: deviceId);
+          await _groupApi.joinGroup(widget.groupId, deviceId: deviceId, memberName: name);
+        }
       }
       ref.invalidate(groupDetailProvider(widget.groupId));
+      ref.invalidate(smallGroupsProvider);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -201,6 +238,8 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       if (group.leaderName != null && group.leaderName!.isNotEmpty)
                         _InfoChip(icon: Icons.person_outline, text: 'Led by ${group.leaderName}'),
                       _InfoChip(icon: Icons.people_outline, text: '${group.memberCount} members'),
+                      if (group.isExclusive)
+                        _InfoChip(icon: Icons.lock_outline, text: 'One per member'),
                     ],
                   ),
                   const SizedBox(height: 12),

@@ -1,5 +1,6 @@
 // lib/screens/go_live_setup_screen.dart
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_colors.dart';
@@ -51,11 +52,40 @@ class _GoLiveSetupScreenState extends ConsumerState<GoLiveSetupScreen> {
         );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Could not start live session. Check your connection.';
+        _error = _friendlyError(e);
         _starting = false;
       });
     }
+  }
+
+  /// Show the server's real error instead of a generic connection message.
+  String _friendlyError(Object e) {
+    const fallback = 'Could not start live session. Check your connection.';
+    if (e is! DioException) return fallback;
+
+    final status = e.response?.statusCode;
+    final data = e.response?.data;
+    final serverMessage = data is Map ? data['message']?.toString() : null;
+
+    if (status == 403) {
+      return 'Your preacher profile has not been approved yet. '
+          'Ask the admin to approve it in the web portal '
+          '(Preacher Approvals) before going live.';
+    }
+    if (serverMessage != null && serverMessage.isNotEmpty) {
+      return serverMessage;
+    }
+    return switch (e.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout =>
+        'The server took too long to respond. Check your connection and try again.',
+      DioExceptionType.connectionError =>
+        'Could not reach the server. Check your internet connection and try again.',
+      _ => fallback,
+    };
   }
 
   @override

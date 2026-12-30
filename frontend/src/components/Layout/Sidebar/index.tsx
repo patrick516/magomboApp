@@ -8,6 +8,7 @@ import {
   HandCoins,
   Smartphone,
   Globe,
+  Users,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/approvals", label: "Preacher Approvals", icon: UserCheck },
   { to: "/sermons", label: "Sermons", icon: Music },
+  { to: "/small-groups", label: "Small Groups", icon: Users },
   { to: "/donations", label: "Donations", icon: HandCoins },
   { to: "/users", label: "App Users", icon: Smartphone },
   { to: "/website", label: "Website", icon: Globe },

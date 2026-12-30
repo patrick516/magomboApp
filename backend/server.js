@@ -20,7 +20,9 @@ const announcementRoutes = require("./src/modules/announcements/announcement.rou
 const prayerRequestRoutes = require("./src/modules/prayer-requests/prayer-request.routes");
 const testimonyRoutes = require("./src/modules/testimonies/testimony.routes");
 const smallGroupRoutes = require("./src/modules/small-groups/small-group.routes");
+const notificationRoutes = require("./src/modules/notifications/notification.routes");
 const siteBannerRoutes = require("./src/modules/site-banners/site-banner.routes");
+const appUpdateRoutes = require("./src/modules/app-updates/app-updates.routes");
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -79,7 +81,9 @@ app.use("/api/announcements", announcementRoutes);
 app.use("/api/prayer-requests", prayerRequestRoutes);
 app.use("/api/testimonies", testimonyRoutes);
 app.use("/api/small-groups", smallGroupRoutes);
+app.use("/api/notifications", notificationRoutes);
 app.use("/api/website/banners", siteBannerRoutes);
+app.use("/api/app", appUpdateRoutes);
 
 app.get("/health", (req, res) => {
   res.json({

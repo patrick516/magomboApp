@@ -69,9 +69,27 @@ class SmallGroupsScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        g.name,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.primary),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              g.name,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: AppColors.primary),
+                            ),
+                          ),
+                          if (g.isExclusive)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryLight.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                'One per member',
+                                style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.primaryLight),
+                              ),
+                            ),
+                        ],
                       ),
                       if (g.description != null && g.description!.isNotEmpty) ...[
                         const SizedBox(height: 4),
@@ -108,6 +126,19 @@ class SmallGroupsScreen extends ConsumerWidget {
                             ],
                           ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.people_outline, size: 13, color: AppColors.textSecondary),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${g.memberCount} ${g.memberCount == 1 ? 'member' : 'members'}',
+                              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   ),
