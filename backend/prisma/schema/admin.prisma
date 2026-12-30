@@ -3,6 +3,12 @@ model Admin {
   email        String   @unique
   passwordHash String   @map("password_hash")
   name         String
+  // SUPER_ADMIN = portal owner (bootstrap registration / invites admins).
+  // ADMIN = invited staff account.
+  role               String  @default("ADMIN")
+  // Invited admins must set their own password on first login.
+  mustChangePassword Boolean @default(false) @map("must_change_password")
+  invitedBy          String? @map("invited_by")
   createdAt    DateTime @default(now()) @map("created_at")
 
   @@map("admins")

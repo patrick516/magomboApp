@@ -1,31 +1,59 @@
 // src/pages/Login/index.tsx
 
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
+import { bootstrapStatus } from "@/api/auth";
 import churchLogo from "@/assets/logo/church-logo.jpeg";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(searchParams.get("email") ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // null = still asking the backend whether any account exists yet.
+  const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    bootstrapStatus()
+      .then((status) => {
+        if (!cancelled) setNeedsSetup(status.needsSetup);
+      })
+      .catch(() => {
+        if (!cancelled) setNeedsSetup(false); // backend down — show login
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // No accounts yet → the one-time super-admin registration is the only
+  // sensible page. (Server also rejects /register once accounts exist.)
+  if (needsSetup) {
+    return <Navigate to="/setup" replace />;
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate("/", { replace: true });
+      const admin = await login(email, password);
+      if (admin.mustChangePassword) {
+        navigate("/change-password", { replace: true });
+      } else {
+        navigate("/", { replace: true });
+      }
     } catch {
       setError("Invalid email or password.");
     } finally {
@@ -104,7 +132,7 @@ export default function Login() {
             </div>
             <Button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || needsSetup === null}
               className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
             >
               {submitting ? "Signing in..." : "Sign In"}

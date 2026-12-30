@@ -7,6 +7,8 @@ import { AppLayout } from "./components/Layout/AppLayout";
 import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import Login from "./pages/Login";
+import Setup from "./pages/Setup";
+import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
 import Approvals from "./pages/Approvals";
 import Sermons from "./pages/Sermons";
@@ -14,6 +16,7 @@ import Donations from "./pages/Donations";
 import AppUsers from "./pages/AppUsers";
 import Website from "./pages/Website";
 import SmallGroups from "./pages/SmallGroups";
+import Admins from "./pages/Admins";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,7 +38,11 @@ createRoot(document.getElementById("root")!).render(
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<Login />} />
+            {/* One-time first-run super-admin registration (public). */}
+            <Route path="/setup" element={<Setup />} />
             <Route element={<ProtectedRoute />}>
+              {/* Forced after an invite login — standalone, no app chrome. */}
+              <Route path="/change-password" element={<ChangePassword />} />
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/approvals" element={<Approvals />} />
@@ -44,6 +51,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/users" element={<AppUsers />} />
                 <Route path="/website" element={<Website />} />
                 <Route path="/small-groups" element={<SmallGroups />} />
+                <Route path="/admins" element={<Admins />} />
               </Route>
             </Route>
           </Routes>

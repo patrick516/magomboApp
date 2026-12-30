@@ -1,7 +1,10 @@
 // src/context/AuthContext.tsx
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { login as loginApi } from "../api/auth";
+import {
+  login as loginApi,
+  registerSuperAdmin,
+} from "../api/auth";
 import {
   getToken,
   setToken,
@@ -14,7 +17,11 @@ import type { Admin } from "../types";
 interface AuthContextValue {
   admin: Admin | null;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<Admin>;
+  // One-time bootstrap registration — stores the fresh owner session.
+  registerOwner: (name: string, email: string, password: string) => Promise<void>;
+  // Stores a fresh session after a password change re-issues the token.
+  setSession: (token: string, admin: Admin) => void;
   logout: () => void;
 }
 
@@ -28,12 +35,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => !!getToken(),
   );
 
+  function applySession(token: string, nextAdmin: Admin) {
+    setToken(token);
+    setStoredAdmin(nextAdmin);
+    setAdmin(nextAdmin);
+    setIsAuthenticated(true);
+  }
+
   async function login(email: string, password: string) {
     const result = await loginApi(email, password);
-    setToken(result.token);
-    setStoredAdmin(result.admin);
-    setAdmin(result.admin);
-    setIsAuthenticated(true);
+    applySession(result.token, result.admin);
+    return result.admin;
+  }
+
+  async function registerOwner(name: string, email: string, password: string) {
+    const result = await registerSuperAdmin(name, email, password);
+    applySession(result.token, result.admin);
+  }
+
+  function setSession(token: string, nextAdmin: Admin) {
+    applySession(token, nextAdmin);
   }
 
   function logout() {
@@ -43,7 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ admin, isAuthenticated, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        admin,
+        isAuthenticated,
+        login,
+        registerOwner,
+        setSession,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

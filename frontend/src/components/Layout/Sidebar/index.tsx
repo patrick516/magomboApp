@@ -9,6 +9,7 @@ import {
   Smartphone,
   Globe,
   Users,
+  ShieldCheck,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ const navItems = [
   { to: "/donations", label: "Donations", icon: HandCoins },
   { to: "/users", label: "App Users", icon: Smartphone },
   { to: "/website", label: "Website", icon: Globe },
+  { to: "/admins", label: "Portal Admins", icon: ShieldCheck, superAdminOnly: true },
 ];
 
 export function Sidebar() {
@@ -42,7 +44,12 @@ export function Sidebar() {
         </p>
       </div>
       <nav className="flex-1 p-4 space-y-1">
-        {navItems.map(({ to, label, icon: Icon }) => (
+        {navItems
+          .filter(
+            ({ superAdminOnly }) =>
+              !superAdminOnly || admin?.role === "SUPER_ADMIN",
+          )
+          .map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

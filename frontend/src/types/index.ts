@@ -63,6 +63,20 @@ export interface Admin {
   id: string;
   email: string;
   name: string;
+  role?: "SUPER_ADMIN" | "ADMIN";
+  mustChangePassword?: boolean;
+  createdAt?: string;
+}
+
+export interface BootstrapStatus {
+  needsSetup: boolean;
+}
+
+export interface InviteResult {
+  admin: Admin;
+  tempPassword: string;
+  loginUrl: string;
+  emailSent: boolean;
 }
 
 export interface LoginResponse {
